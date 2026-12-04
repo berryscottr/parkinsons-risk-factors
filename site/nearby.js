@@ -41,7 +41,9 @@ function pickUSPlace(photon) {
   const p = f.properties;
   const parts = [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street || p.name, p.city || p.county, p.state, p.postcode];
   const label = [...new Set(parts.filter(Boolean))].join(", ");
-  return { label, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+  // area: just the town and state, for sharing results without a street address.
+  const area = [...new Set([p.city || p.county || p.name, p.state].filter(Boolean))].join(", ");
+  return { label, area, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
 }
 
 // 1-degree grid cells covering a circle; matches cell_key() in src/solventmap/air.py.
@@ -270,6 +272,24 @@ function recolorBasemap(style, mode) {
     const paint = basemapPaint(l.id, mode);
     return paint ? { ...l, paint: { ...l.paint, ...paint } } : l;
   }) };
+}
+
+// The message someone can send a relative: the town (never the street), the level and score, what's nearby,
+// a plain caveat and the site's address. counts: { confirmed, likely, miles }; span: years lived, or null.
+function shareText({ area, level, score, counts, span, url }) {
+  const where = area || "my area";
+  const when = span ? ` (${span.from === span.to ? span.from : `${span.from}-${span.to}`})` : "";
+  const name = level[0].toUpperCase() + level.slice(1);
+  const lines = [`Parkinson's Risk Factor Map, ${where}${when}:`,
+    `Concern level: ${name} (score ${Math.min(score, 99)} of 100).`];
+  const bits = [];
+  if (counts.confirmed) bits.push(`${counts.confirmed} confirmed`);
+  if (counts.likely) bits.push(`${counts.likely} likely`);
+  const unit = `mile${counts.miles === 1 ? "" : "s"}`;
+  lines.push(bits.length ? `Places with TCE or PCE within ${counts.miles} ${unit}: ${bits.join(", ")}.`
+    : `No places with TCE or PCE on the map within ${counts.miles} ${unit}.`);
+  lines.push("This is not a chance of getting Parkinson's. Can you help me look into it?");
+  return { title: "Parkinson's Risk Factor Map", text: lines.join("\n"), url };
 }
 
 // Light or dark for a theme choice ("auto", "light" or "dark") and the device's setting.
@@ -542,6 +562,6 @@ const STATE_KIND = {
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
+    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, shareText, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
     CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };
 }

@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, shareText, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
 // Page colors live in style.css and change with the theme, so read them fresh whenever they're needed.
@@ -75,6 +75,13 @@ function line(box, key, val) {
   const p = el("div");
   p.append(el("span", key + ": ", "k"), document.createTextNode(val));
   box.append(p);
+}
+// The longer explanation behind a card, folded away under "Details" so the card itself stays short.
+function more(...items) {
+  const d = el("details", null, "more");
+  d.append(el("summary", "Details"));
+  for (const x of items) d.append(typeof x === "string" ? el("p", x) : x);
+  return d;
 }
 const list = (v) => (Array.isArray(v) ? v : JSON.parse(v || "[]"));
 const chemWords = (c) => list(c).join(" and ");
@@ -185,19 +192,25 @@ function card(item, span) {
       : `A facility that reported ${chemWords(p.chems)} to EPA, with no air release in ${p.last_year}` +
         (total > 0 ? ` (${pounds(total)} since ${p.first_year}).` : ".")));
     li.append(el("p", historyText("tri", p, LATEST), "status"));
+    const facts = [];
+    if (p.tce_air_lbs_total) facts.push(`TCE to air: ${pounds(p.tce_air_lbs_total)} since ${p.first_year}.`);
+    if (p.pce_air_lbs_total) facts.push(`PCE to air: ${pounds(p.pce_air_lbs_total)} since ${p.first_year}.`);
+    if (p.sector) facts.push(`Industry: ${p.sector}.`);
+    facts.push("Pounds are what the facility reported to EPA's Toxics Release Inventory. Air releases thin out with distance.");
+    li.append(more(...facts));
   } else if (item.kind === "st" || item.kind === "chl") {
     li.append(el("p", STATE_KIND[p.kind](p)));
-    if (stateStatus(p)) li.append(el("p", stateStatus(p), "status"));
-    for (const n of stateNotes(p)) li.append(el("p", n, "status"));
     li.append(el("p", historyText(item.kind, p, LATEST), "status"));
-    const link = el("p", null, "status");
+    const link = el("p");
     link.append(recordLink(p));
-    li.append(link);
+    li.append(more(...[stateStatus(p), ...stateNotes(p)].filter(Boolean), link));
   } else {
     li.append(el("p", `A Superfund cleanup site where EPA found ${chemWords(p.chems)} in ${list(p.media).join(", ").toLowerCase()}.`));
-    if (p.vapor) li.append(el("p", "EPA's records list soil gas, air or buildings, which means vapor getting into buildings was a concern here.", "status"));
-    else if (p.groundwater) li.append(el("p", "Groundwater was affected. If you're on a private well nearby, a well test is a good idea.", "status"));
     li.append(el("p", historyText("sf", p, LATEST), "status"));
+    const notes = [`EPA site ID ${p.epa_id}. Status: ${p.npl_status || "unknown"}.`];
+    if (p.vapor) notes.unshift("EPA's records list soil gas, air or buildings, which means vapor getting into buildings was a concern here.");
+    else if (p.groundwater) notes.unshift("Groundwater was affected. If you're on a private well nearby, a well test is a good idea.");
+    li.append(more(...notes));
   }
   if (span) li.insertBefore(el("p", duringText(item.kind, p, span.from, span.to, LATEST), "when"), li.children[2]);
   const btn = el("button", "Show on map", "show");
@@ -255,10 +268,11 @@ function airCard(tract) {
     p.append(el("strong", `${chem}: ${d.band}`), document.createTextNode(` (${d.detail}).`));
     c.append(p);
   }
-  c.append(el("p", "These are EPA computer estimates of the 2020 yearly average for your census tract, not measurements, " +
-    "and they don't cover earlier years. " +
-    "In the 2025 study of older Americans, Parkinson's risk was about 10% higher in the areas with the most outdoor TCE " +
-    "than in those with the least.", "status"));
+  c.append(el("p", "EPA's 2020 estimate, not a measurement.", "status"));
+  c.append(more("These are EPA computer estimates of the 2020 yearly average for your census tract, not measurements, " +
+    "and they don't cover earlier years.",
+  "In a 2025 study of older Americans, Parkinson's risk was about 10% higher in the areas with the most outdoor TCE " +
+    "than in those with the least."));
   return c;
 }
 
@@ -268,13 +282,14 @@ function waterCard(entry, fips, span) {
   const systems = entry ? entry.systems : [];
   const where = countyLabel(fips, entry && entry.name);
   if (!systems.length) {
-    c.append(el("p", `No public water system serving ${where} has broken the federal TCE or PCE limit, as far as EPA records show.`));
-    c.append(el("p", "Lower levels can still show up in your utility's yearly water report. Private wells aren't tracked; " +
-      "a certified lab can test yours.", "status"));
+    c.append(el("p", `No public water system in ${where} went over the TCE or PCE limit, per EPA records.`));
+    c.append(el("p", "Private wells aren't tracked. A certified lab can test yours.", "status"));
+    c.append(more("This is matched by county, not by your address, and counts only times a system went over the federal " +
+      "limit (5 parts per billion). Lower levels can still show up in your utility's yearly water quality report."));
     return c;
   }
-  c.append(el("p", `${systems.length} public water ${systems.length === 1 ? "system" : "systems"} serving ${where} ` +
-    `went over the federal TCE or PCE limit at some point. That doesn't mean your water comes from ${systems.length === 1 ? "it" : "one of them"}.`));
+  c.append(el("p", `${systems.length} public water ${systems.length === 1 ? "system" : "systems"} in ${where} ` +
+    `went over the TCE or PCE limit at some point. Yours may not be ${systems.length === 1 ? "it" : "one of them"}.`));
   const ul = el("ul", null, "systems");
   for (const s of systems.slice(0, 8)) {
     const li = el("li");
@@ -290,8 +305,9 @@ function waterCard(entry, fips, span) {
   }
   c.append(ul);
   if (systems.length > 8) c.append(el("p", `And ${systems.length - 8} more.`, "status"));
-  c.append(el("p", "Your bill or your utility's website names your water system. Its yearly water report shows current TCE " +
-    "and PCE levels.", "status"));
+  c.append(el("p", "Your water bill names your system.", "status"));
+  c.append(more("This is matched by county, not by your address, so your home may get water from a different system. " +
+    "Your utility's yearly water quality report shows current TCE and PCE levels."));
   return c;
 }
 
@@ -299,13 +315,12 @@ function plumeCard(areas) {
   const c = el("div", null, "card area-card plume-card");
   c.append(el("h3", "Groundwater under this spot"));
   const chems = [...new Set(areas.flatMap((a) => list(a.chems)))].sort();
-  c.append(el("p", `This location is inside ${areas.length === 1 ? "an area" : `${areas.length} areas`} where New Jersey has ` +
-    `mapped groundwater with ${chems.join(" and ")} above state standards. The state restricts using that groundwater ` +
-    "for drinking until it's cleaned up."));
+  c.append(el("p", `New Jersey has mapped groundwater here with ${chems.join(" and ")} above state standards.`));
   const names = areas.map((a) => a.name).filter(Boolean).slice(0, 3);
   if (names.length) c.append(el("p", `Traced to: ${names.join("; ")}.`, "status"));
-  c.append(el("p", "Public water is tested separately (see Drinking water). If you have a private well, test it. " +
-    "If the groundwater is shallow, solvent vapor can also rise into basements; ask the NJ DEP whether vapor was checked nearby.", "status"));
+  c.append(el("p", "If you have a well, test it. Ask the NJ DEP whether basements nearby were checked for vapor.", "status"));
+  c.append(more("New Jersey restricts using this groundwater for drinking until it's cleaned up. Public water is tested " +
+    "separately (see Drinking water). If the groundwater is shallow, solvent vapor can rise into basements, much like radon."));
   return c;
 }
 
@@ -320,43 +335,38 @@ function plumesAt(place) {
 // ---- Concern level ----
 let concernTable = null; // national ranking from data/concern.json
 const LEVEL_TEXT = {
-  no: "Nothing on the record here beyond the low background found across most of the country.",
-  low: "A little on the record nearby, mostly small, far off or closed. Most Americans live at this level or lower.",
-  mild: "Some records nearby. Worth a look at your water report, and a well test if you have a well.",
-  moderate: "More on the record than most places. Worth the checks under \"What can I do,\" and asking your state about any " +
-    "cleanup site close by.",
-  high: "Among the most on the record in the US, with sources close by. Ask your state environmental agency whether homes " +
-    "near the closest sites were tested for vapor or water.",
-  critical: "A direct pathway is on the record: contaminated groundwater mapped under this spot, or an active confirmed " +
-    "source within about a quarter mile. Contact your state environmental agency about testing.",
+  no: "Nothing notable on the record here.",
+  low: "A little on the record nearby. Most Americans live at this level or lower.",
+  mild: "Some records nearby. Check your water report, and test your well if you have one.",
+  moderate: "More on the record than most places. See \"What can I do\" below.",
+  high: "Among the most on the record in the US. Ask your state environmental agency whether homes nearby were tested.",
+  critical: "Contamination is mapped right here or very close by. Contact your state environmental agency about testing.",
 };
 const LEVEL_NAME = (l) => l[0].toUpperCase() + l.slice(1);
 
 function concernReasons(r, span) {
   const out = [];
-  if (r.ground) out.push("Groundwater with TCE or PCE is mapped right under this spot.");
+  if (r.ground) out.push("Contaminated groundwater is mapped under this spot.");
   if (r.sites >= 0.05 && r.top.length) {
     const names = r.top.filter((t) => t.pts >= 0.02).map((t) =>
       `${t.item.props.name || "an unnamed site"} (${describeDistance(t.item.miles).replace(" away", "")}` +
       `${t.status === "past" ? ", closed" : ""})`);
-    if (names.length) out.push(`Nearby places, the closest and biggest first: ${names.join("; ")}.`);
+    if (names.length) out.push(`Nearby: ${names.join("; ")}.`);
   }
-  if (r.air >= 0.05) out.push("Outdoor air: EPA's 2020 estimate here is among the higher ones in the US.");
+  if (r.air >= 0.05) out.push("Outdoor air: higher than most of the US.");
   if (r.water >= 0.05) {
-    out.push(span ? "Drinking water: a public system in this county went over the TCE or PCE limit during those years."
-      : "Drinking water: a public system in this county went over the TCE or PCE limit.");
+    out.push(span ? "Drinking water: a county system went over the limit in those years."
+      : "Drinking water: a county system went over the limit.");
   }
   return out;
 }
 
 const LISA_TEXT = {
-  cluster: "Part of a cluster: this census tract and its nearest neighbors all score above average today, more than " +
-    "chance would explain (a LISA test). That points to a pattern across the area, not just one site.",
-  outlier: "Stands out: this census tract scores well above its neighbors today (a LISA test), which usually means one " +
-    "or two places close by rather than the whole area.",
+  cluster: "Part of a cluster: the surrounding area scores high too.",
+  outlier: "Stands out: higher than the area around it, likely from one or two places close by.",
 };
 
-function concernCard(r, span, lisa) {
+function concernCard(r, span, lisa, place) {
   const c = el("div", null, "card area-card concern-card");
   const { score, level } = concernLevel(r, concernTable.breaks);
   const h = el("h3");
@@ -371,8 +381,8 @@ function concernCard(r, span, lisa) {
   }
   c.append(meter);
   const shown = Math.min(score, 99); // "more than where 100% of Americans live" can't be true
-  c.append(el("p", score === 0 ? "Score 0 of 100: nothing on the record adds to it."
-    : `Score ${shown} of 100: more on the record than where ${shown}% of Americans live today.`, "score"));
+  c.append(el("p", score === 0 ? "Score 0 of 100."
+    : `Score ${shown} of 100: more than where ${shown}% of Americans live.`, "score"));
   c.append(el("p", LEVEL_TEXT[level]));
   const reasons = concernReasons(r, span);
   if (lisa) reasons.push(LISA_TEXT[lisa]);
@@ -382,16 +392,53 @@ function concernCard(r, span, lisa) {
     c.append(ul);
   }
   if (span) {
-    c.append(el("p", `For ${span.from === span.to ? span.from : `${span.from}–${span.to}`}: places as they were then. Air is ` +
-      "a 2020 estimate, and records before the 1980s are thin.", "status"));
+    c.append(el("p", `For ${span.from === span.to ? span.from : `${span.from}–${span.to}`}: places as they were then.`, "status"));
   }
-  const note = el("p", "This isn't your chance of getting Parkinson's; records can't show what reached you. ", "status");
+  const why = [score === 0 ? "Nothing on the record near this spot adds to the score."
+    : `The score ranks what's on the record near this spot against everywhere Americans live: ${shown} means more ` +
+      `than where ${shown}% of Americans live today.`,
+  "It counts nearby places (closer, active, confirmed and bigger ones count more), mapped groundwater under the spot, " +
+    "EPA's outdoor air estimate and county water records."];
+  if (lisa === "cluster") why.push("Cluster: this census tract and its nearest neighbors all score above average, more than " +
+    "chance would explain (a statistical test called LISA). That points to a pattern across the area, not just one site.");
+  if (lisa === "outlier") why.push("Stands out: this census tract scores well above its neighbors (a LISA test), which " +
+    "usually means one or two places close by rather than the whole area.");
+  if (span) why.push("For past years the map shows places as they were then, but the air estimate is from 2020, and records " +
+    "before the 1980s are thin.");
+  why.push("Records can't show what reached your home or your body, and Parkinson's depends on age, genes and much more.");
+  c.append(more(...why));
+  const note = el("p", "Not your chance of getting Parkinson's. ", "status");
   const how = el("a", "How the concern level works");
   how.href = "#concern-how";
   how.addEventListener("click", () => { $("concern-how").open = true; });
   note.append(how);
   c.append(note);
+  c.append(shareButton({ area: place.area, level, score, counts: place.counts, span, url: SITE_URL }));
   return c;
+}
+
+// Share: the phone's share menu where there is one, otherwise copy the text. Only the town goes in, never the street.
+const SITE_URL = location.origin + location.pathname;
+function shareButton(info) {
+  const wrap = el("div");
+  const btn = el("button", "Share these results", "secondary share");
+  btn.type = "button";
+  const done = el("p", null, "status share-done");
+  done.setAttribute("role", "status");
+  btn.addEventListener("click", async () => {
+    const msg = shareText(info);
+    if (navigator.share) {
+      try { await navigator.share(msg); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    try {
+      await navigator.clipboard.writeText(`${msg.text}\n${msg.url}`);
+      done.textContent = "Copied. Paste it into a text message or email.";
+    } catch {
+      done.textContent = "Couldn't copy. Select and copy the text above instead.";
+    }
+  });
+  wrap.append(btn, done);
+  return wrap;
 }
 
 async function fillArea(slot, place) {
@@ -409,21 +456,23 @@ async function fillArea(slot, place) {
     if (concernTable) {
       const r = concernPoints({ nearby: findNearby(data, place.lat, place.lon, CONCERN_MILES), tract, water: entry, plumes,
         span: place.span, latest: LATEST });
-      cards.push(concernCard(r, place.span, lisaKind(lisa, tract && tract.geoid)));
+      cards.push(concernCard(r, place.span, lisaKind(lisa, tract && tract.geoid), place));
     }
     slot.replaceChildren(...cards, ...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract),
       waterCard(entry, tract && tract.county, place.span));
     const st = tract && stateCoverage(tract.county);
     if (st && st.partial) {
-      slot.append(el("p", `${st.name}'s cleanup list doesn't say which chemicals were found, so this map shows only its ` +
-        "dry cleaners and any sites whose records name TCE or PCE. Other state-listed sites near you won't show up below. " +
-        "Federal sites, air and water are still covered.", "status coverage"));
+      slot.append(el("p", `${st.name}'s records don't list chemicals, so some state sites near you may be missing.`, "status coverage"),
+        more(`${st.name}'s cleanup list doesn't say which chemicals were found, so this map shows only its dry cleaners and ` +
+          "any sites whose records name TCE or PCE. Federal sites, air and water are still covered."));
     } else if (st && !st.covered) {
-      slot.append(el("p", `${st.name[0].toUpperCase()}${st.name.slice(1)}'s own cleanup records aren't on this map yet, so state-listed ` +
-        "sites and most dry cleaners near you won't show up below. Federal sites, air and water are still covered.", "status coverage"));
+      slot.append(el("p", `${st.name[0].toUpperCase()}${st.name.slice(1)}'s own records aren't on this map yet, so state sites ` +
+        "and dry cleaners near you may be missing.", "status coverage"),
+        more("Most states don't publish which chemicals were found at each cleanup site. Federal sites, air and water are " +
+          "still covered here. No dot near you doesn't mean nothing is there."));
     }
   } catch {
-    slot.replaceChildren(el("p", "Couldn't load the air and water details. Try the search again.", "status"));
+    slot.replaceChildren(el("p", "Couldn't load these details. Try the search again.", "status"));
   }
 }
 
@@ -445,6 +494,7 @@ function circle(lon, lat, miles, steps = 64) {
 
 // The years someone lived at the searched place, from the optional fields; null if not given.
 function livedSpan() {
+  if (!$("use-years").checked) return null;
   let from = parseInt($("from").value, 10);
   let to = parseInt($("to").value, 10);
   if (!from && !to) return null;
@@ -469,11 +519,21 @@ function showPlace(place) {
   }
   const box = $("results");
   box.replaceChildren();
+  const all = el("button", "Show all details", "secondary all-details");
+  all.type = "button";
+  all.setAttribute("aria-pressed", "false");
+  all.addEventListener("click", () => {
+    const open = all.getAttribute("aria-pressed") !== "true";
+    all.setAttribute("aria-pressed", String(open));
+    all.textContent = open ? "Hide details" : "Show all details";
+    for (const d of box.querySelectorAll("details.more")) d.open = open;
+  });
+  box.append(all);
   box.append(el("h2", span ? `Near ${place.label}, ${span.from === span.to ? span.from : `${span.from}–${span.to}`}` : `Near ${place.label}`));
   if (span && span.to < 1987) {
-    box.append(el("p", "Few records reach back this far. Factory reporting began in 1987 and most cleanup records start in the " +
-      "1980s or later, so places below may show as not covered for these years. Contamination found later may have been " +
-      "there earlier.", "status"));
+    box.append(el("p", "Few records go back before the 1980s.", "status"), more("Factory reporting began in 1987 and most " +
+      "cleanup records start in the 1980s or later, so places may show as not covered for these years. Contamination found " +
+      "later may have been there earlier."));
   }
   const area = el("div", null, "area");
   area.append(el("p", "Loading air and water details…", "status"));
@@ -483,28 +543,26 @@ function showPlace(place) {
   const within = `within ${miles} mile${miles > 1 ? "s" : ""}`;
   const nConfirmed = found.filter((x) => confidence(x.kind, x.props) === "confirmed").length;
   const nLikely = found.length - nConfirmed;
+  place.counts = { confirmed: nConfirmed, likely: nLikely, miles };
   if (!found.length) {
-    box.append(el("p", `No places with confirmed or likely TCE or PCE on this map ${within}.`, "summary"));
-    box.append(el("p", "This map doesn't cover everything: most states don't publish which chemicals were found at each " +
-      "site, and most former dry cleaners aren't in any database. Try a larger distance."));
+    box.append(el("p", `None on the map ${within}. The map doesn't have every site; try a larger distance.`, "summary"),
+      more("Most states don't publish which chemicals were found at each site, and most former dry cleaners aren't in any " +
+        "database."));
   } else {
     const parts = [];
-    if (nConfirmed) parts.push(`${nConfirmed} ${nConfirmed === 1 ? "place" : "places"} where records confirm TCE or PCE`);
-    if (nLikely) {
-      parts.push(nConfirmed ? `${nLikely} more where ${nLikely === 1 ? "it's" : "they're"} likely`
-        : `${nLikely} ${nLikely === 1 ? "place" : "places"} where TCE or PCE is likely`);
-    }
-    box.append(el("p", `${within[0].toUpperCase()}${within.slice(1)}: ${parts.join(", and ")}. Being near one doesn't mean ` +
-      "you were exposed. Each entry says what it is and what you can check.", "summary"));
+    if (nConfirmed) parts.push(`${nConfirmed} confirmed`);
+    if (nLikely) parts.push(`${nLikely} likely`);
+    box.append(el("p", `${parts.join(" and ")} ${within}. Being near one doesn't mean you were exposed.`, "summary"),
+      more("Confirmed: a government record names TCE or PCE at that place. Likely: records point to them but don't confirm it, " +
+        "such as dry cleaners (most used PCE). Distances are to one point per site; large sites, such as military bases, can " +
+        "stretch for miles from that point."));
     if (span) {
       const n = found.filter((x) => statusDuring(x.kind, x.props, span.from, span.to, LATEST) === "active").length;
-      box.append(el("p", `${n} of these ${n === 1 ? "was" : "were"} active while you lived here, by their records. ` +
-        "The map below is set to the year you moved in; drag the slider to see each year.", "summary"));
+      box.append(el("p", `${n} ${n === 1 ? "was" : "were"} active while you lived there. The map shows the year you moved in.`, "summary"));
     }
     const ol = el("ol");
     found.slice(0, SHOW_FIRST).forEach((x) => ol.append(card(x, span)));
     box.append(ol);
-    box.append(el("p", "Distances are to one point per site. Large sites, such as military bases, can stretch for miles from that point.", "status"));
     if (found.length > SHOW_FIRST) {
       const more = el("button", `Show all ${found.length}`, "secondary more");
       more.type = "button";
@@ -566,6 +624,13 @@ $("locate").addEventListener("click", () => {
 });
 
 $("radius").addEventListener("change", () => { if (lastPlace) showPlace(lastPlace); });
+// "I lived there in the past": show the year boxes only when it's on, and redo the search when it changes.
+$("use-years").addEventListener("change", (e) => {
+  $("years").hidden = !e.target.checked;
+  if (e.target.checked) $("from").focus();
+  if (lastPlace) showPlace(lastPlace);
+});
+for (const id of ["from", "to"]) $(id).addEventListener("change", () => { if (lastPlace && livedSpan()) showPlace(lastPlace); });
 
 // Size and fade every dot for the map's year, then redraw.
 let mapReady = false;
@@ -654,7 +719,7 @@ map.on("load", async () => {
   // overlapping tracts merge into a single shape), off until asked for.
   map.addSource("lisa", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({
-    id: "lisa", type: "heatmap", source: "lisa", layout: { visibility: "none" },
+    id: "lisa", type: "heatmap", source: "lisa", minzoom: 6, layout: { visibility: "none" }, // zoomed out, the glow says enough
     paint: {
       "heatmap-weight": 1,
       "heatmap-intensity": 1,
@@ -723,7 +788,7 @@ map.on("load", async () => {
 
   function applyFilters() {
     const show = { confirmed: $("show-confirmed").checked, likely: $("show-likely").checked };
-    const onlyCurrent = $("only-current").checked;
+    const onlyCurrent = !$("show-closed").checked;
     for (const layer of POINT_LAYERS) {
       const conds = [];
       if (!show.likely) conds.push(["!", isLikely[layer]]);
@@ -738,19 +803,21 @@ map.on("load", async () => {
     map.setFilter("heat", heatConds.length ? ["all", ...heatConds] : null);
     for (const id of ["plumes", "plumes-line"]) map.setLayoutProperty(id, "visibility", show.confirmed ? "visible" : "none");
   }
-  for (const id of ["show-confirmed", "show-likely", "only-current"]) $(id).addEventListener("change", applyFilters);
+  for (const id of ["show-confirmed", "show-likely", "show-closed"]) $(id).addEventListener("change", applyFilters);
   let lisaDrawn = false;
-  $("show-lisa").addEventListener("change", async (e) => {
-    if (e.target.checked) {
-      const lisa = await loadLisa();
-      if (!lisaDrawn) {
-        map.getSource("lisa").setData({ type: "FeatureCollection", features: lisa.cluster.map(([g, lat, lon]) =>
-          ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: { g } })) });
-        lisaDrawn = true;
-      }
+  async function showLisa(on) {
+    if (on && !lisaDrawn) {
+      const lisa = await loadLisa().catch(() => null);
+      if (!lisa) return;
+      map.getSource("lisa").setData({ type: "FeatureCollection", features: lisa.cluster.map(([g, lat, lon]) =>
+        ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: { g } })) });
+      lisaDrawn = true;
     }
-    map.setLayoutProperty("lisa", "visibility", e.target.checked ? "visible" : "none");
-  });
+    map.setLayoutProperty("lisa", "visibility", $("show-lisa").checked ? "visible" : "none");
+  }
+  $("show-lisa").addEventListener("change", (e) => showLisa(e.target.checked));
+  showLisa($("show-lisa").checked);
+
   applyFilters();
   mapReady = true;
   restyle();
