@@ -22,4 +22,6 @@ jobs:
         with:
           node-version: "22"
       - name: Check site JavaScript parses
-        run: node --check site/app.js
+        run: node --check site/app.js && node --check site/nearby.js
+      - name: JavaScript tests
+        run: node --test tests/nearby.test.js

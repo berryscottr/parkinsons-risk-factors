@@ -6,8 +6,11 @@
 - [x] Static map (MapLibre + OpenFreeMap), strict CSP
 - [ ] Modelled outdoor air: EPA AirToxScreen TCE/PCE by census tract
 - [ ] Drinking water: SDWIS TCE/PCE violations (federal limit 5 ppb for each)
-- [ ] Address lookup (geocode in the browser or via the Census geocoder; never store addresses)
-- [ ] Host on GitHub Pages
+- [x] Address lookup: Photon geocoder (CORS-friendly; the Census geocoder blocks browser calls) plus "use my location"; nothing stored, nothing in the URL
+- [x] Plain-language page: "Start here" for worried visitors, Learn more sections, researcher notes
+- [x] Phone and desktop layouts
+- [x] Host on GitHub Pages: https://berryscottr.github.io/solvent-map/
+- [ ] Monthly GitHub Actions cron: fetch, rebuild, open a PR with the refreshed layers
 
 ## Phase 2: pilot states
 - California: drinking water lab results since 1978 (State Water Board EDT library), GeoTracker groundwater results, DTSC EnviroStor
