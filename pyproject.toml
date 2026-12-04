@@ -7,7 +7,7 @@ name = "solventmap"
 version = "0.1.0"
 description = "Where TCE and PCE are in the US: a public map built from EPA and state data."
 requires-python = ">=3.12"
-dependencies = ["pandas>=2.2", "openpyxl>=3.1", "requests>=2.32"]
+dependencies = ["pandas>=2.2", "openpyxl>=3.1", "requests>=2.32", "pypdf>=5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]

@@ -10,6 +10,8 @@ Pilot states:
 - New York: DEC Environmental Remediation Sites (data.ny.gov), sites that list TCE or PCE among contaminants.
 - New Mexico: NMED Superfund Oversight and Voluntary Remediation sites whose contaminants name TCE or PCE.
 - Florida: DEP Drycleaning Solvent Cleanup Program sites (all have confirmed contamination).
+- Georgia: EPD Hazardous Site Inventory; each site's summary PDF lists the regulated substances released.
+- Arizona: ADEQ Voluntary Remediation Program sites (contaminants of concern field; dry cleaners as likely).
 
 Michigan and Vermont name only a chemical group ("chlorinated solvents"), which includes TCE and PCE but also other
 chemicals. Those sites go in a separate, lighter layer (chlorinated_sites.geojson) and are never counted as TCE/PCE.
@@ -40,6 +42,16 @@ NY_CONTAMINANTS = ("trichloroethene (TCE)", "tetrachloroethene (PCE)", "tetrachl
 NM_SCP_URL = "https://mercator.env.nm.gov/server/rest/services/gwqb/scp/FeatureServer/0"
 NM_VRP_URL = "https://mercator.env.nm.gov/server/rest/services/gwqb/voluntary_remediation_program/FeatureServer/0"
 FL_DSCP_URL = "https://ca.dep.state.fl.us/arcgis/rest/services/OpenData/DWM_STCM/MapServer/4"
+# Georgia publishes a new layer each July (2025_HSI, 2026_HSI, ...). Update when the new one appears.
+GA_HSI_URL = "https://services1.arcgis.com/p0dLjwtOaJHU8zq2/arcgis/rest/services/2025_HSI/FeatureServer/0"
+GA_PDF_HOST = "https://api.knack.com/"
+AZ_VRP_URL = "https://services.arcgis.com/SzoH1oFM2apCSkx3/arcgis/rest/services/VOLUNTARY_REMEDIATION_AGOL/FeatureServer/0"
+MO_URL = ("https://services3.arcgis.com/g6eV2CrSSwCZj8Mc/arcgis/rest/services/"
+          "HazardousWasteProgramCleanupSites/FeatureServer/0")
+TN_URL = ("https://services3.arcgis.com/6NilKQ6gRj0zOeXh/arcgis/rest/services/"
+          "Site_Specific_Investigation_Map2/FeatureServer/0")
+WI_URL = "https://dnrmaps.wi.gov/arcgis/rest/services/RR_Sites_Map/RR_PUBLIC_MAPSERVICES_FINANCIAL_EXT/MapServer/301"
+IN_URL = "https://gisdata.in.gov/server/rest/services/Hosted/Restricted_Sites/FeatureServer/2050"
 MI_URL = "https://gisagoegle.state.mi.us/arcgis/rest/services/EGLE/RRDOpenData/MapServer/0"
 VT_URL = "https://anrmaps.vermont.gov/arcgis/rest/services/Open_Data/OPENDATA_ANR_ENVIRON_SP_NOCACHE_v2/MapServer/163"
 NC_DSCA_URL = ("https://services2.arcgis.com/kCu40SDxsCGcuUWO/arcgis/rest/services/"
@@ -53,6 +65,12 @@ LINKS = {
     "NM": "https://www.env.nm.gov/gwqb/",
     "FL": "https://floridadep.gov/waste/waste-cleanup/content/drycleaning-solvent-cleanup-program",
     "MI": "https://www.michigan.gov/egle/maps-data/ride-mapper",
+    "GA": "https://epd.georgia.gov/hazardous-site-inventory",
+    "AZ": "https://azdeq.gov/VRP",
+    "MO": "https://dnr.mo.gov/waste-recycling/investigations-cleanups",
+    "TN": "https://www.tn.gov/health/eep.html",
+    "WI": "https://apps.dnr.wi.gov/rrbotw/botw-activity-detail?dsn={id}",
+    "IN": "https://www.in.gov/idem/cleanups/",
 }
 
 _TCE = re.compile(r"\bTCE\b|TRICHLOROETH(YLENE|ENE)", re.I)
@@ -87,7 +105,7 @@ def ca_csv_url() -> str:
 
 
 def fetch(raw: Path, force: bool, download) -> None:
-    """Download the three states' files into raw/<state>/. `download(url, dest)` saves a URL to a file."""
+    """Download each state's files into raw/<state>/. `download(url, dest)` saves a URL to a file."""
     from . import arcgis
 
     dest = raw / "ca" / "geotracker_sites.csv"
@@ -118,6 +136,20 @@ def fetch(raw: Path, force: bool, download) -> None:
         (NM_VRP_URL, raw / "nm" / "vrp.geojson", {
             "out_fields": "VRP_ID_NUM,SITE_NAME,CITY_TOWN_COUNTY,CONTAMINATION_TYPE,STATUS"}),
         (FL_DSCP_URL, raw / "fl" / "dscp.geojson", {"out_fields": "ERIC_ID,NAME,CITY,COUNTY,STATUS,DOCUMENTS"}),
+        (GA_HSI_URL, raw / "ga" / "hsi.geojson", {
+            "out_fields": "HSI__,Site_Name,City,County,Class,Site_Summa,Lattitude,Longitude"}),
+        (AZ_VRP_URL, raw / "az" / "vrp.geojson", {
+            "out_fields": "SITE_NAME,SITE_TYPE,SITE_CODE,SITE_STATUS,CITY,COCS,MEDIA,LATITUDE,LONGITUDE"}),
+        (MO_URL, raw / "mo" / "hwp_cleanup.geojson", {
+            "out_fields": "SMARSID,SITENAME,CITY,SITESTAT,CONTAMINS,URL,DNRPROGRAM"}),
+        (TN_URL, raw / "tn" / "health_sites.geojson", {
+            "out_fields": "OBJECTID,Name,City,County,Media_1,Chemicals"}),
+        (WI_URL, raw / "wi" / "derf.geojson", {
+            "out_fields": "DETAIL_SEQ_NO,ACTIVITY_DETAIL_NAME,ACTIVITY_DETAIL_NO,LOC_CITY,START_DATE,END_DATE"}),
+        (IN_URL, raw / "in" / "restricted_chlorinated.geojson", {
+            "where": "contaminants_of_concern LIKE '%Chlorinated Compounds%'", "max_offset": 0.00005,
+            "out_fields": "master_ai_id,program_id,facility_name,city,regulatory_program,closure_type,"
+                          "affected_media,contaminants_of_concern,program_documents_url"}),
         (MI_URL, raw / "mi" / "part201_chlorinated.geojson", {
             "where": "Contaminants LIKE '%Chlorinated%'",
             "out_fields": "SiteID,SiteName,City,BusinessType,RiskCondition,Contaminants,Latitude,Longitude"}),
@@ -130,6 +162,17 @@ def fetch(raw: Path, force: bool, download) -> None:
         if force or not dest.exists():
             print(f"{dest.parent.name.upper()} {dest.stem} ...", flush=True)
             arcgis.save_layer(url, dest, **kw)
+    fetch_ga_pdfs(raw / "ga", download)
+
+
+def fetch_ga_pdfs(ga: Path, download) -> None:
+    """Each Georgia site's summary PDF, once (they're kept by site number)."""
+    for f in json.loads((ga / "hsi.geojson").read_text(encoding="utf-8"))["features"]:
+        p = f["properties"]
+        url, site = p.get("Site_Summa") or "", p.get("HSI__")
+        dest = ga / "pdf" / f"{site}.pdf"
+        if site and url.startswith(GA_PDF_HOST) and not dest.exists():
+            download(url, dest)
 
 
 def _title(s) -> str:
@@ -355,7 +398,182 @@ def read_fl(path: Path | str) -> list[dict]:
     return out
 
 
-# ---- Chemical group only: Michigan and Vermont ----
+# ---- Georgia ----
+
+# From EPD's Hazardous Site Inventory introduction (July 2025), "What happens after a site is listed on the HSI?"
+GA_CLASSES = {
+    "I": "Highest priority: known human exposure, a continuing release, or serious harm",
+    "II": "Needs more study before EPD decides on cleanup",
+    "III": "Meets non-residential cleanup standards; may need monitoring",
+    "IV": "Being cleaned up under another federal or state program",
+    "V": "Being cleaned up under a plan EPD approved",
+}
+_GA_TCE = re.compile(r"\bTRICHLOROETH(?:YLENE|ENE)\b", re.I)
+_GA_PCE = re.compile(r"\bTETRACHLOROETH(?:YLENE|ENE)\b|\bPERCHLOROETHYLENE\b", re.I)
+
+
+def ga_pdf_chems(text: str) -> list[str]:
+    """TCE/PCE among a site summary's regulated substances. Exact names only: 1,1,1-trichloroethane is not TCE."""
+    found = set()
+    if _GA_TCE.search(text):
+        found.add(chemicals.TCE)
+    if _GA_PCE.search(text):
+        found.add(chemicals.PCE)
+    return sorted(found)
+
+
+def _pdf_text(path: Path) -> str:
+    import pypdf
+
+    try:
+        return "\n".join(page.extract_text() or "" for page in pypdf.PdfReader(path).pages)
+    except Exception:  # a damaged file shouldn't stop the build; that site is just skipped
+        return ""
+
+
+def read_ga(ga: Path) -> list[dict]:
+    """Sites on Georgia's Hazardous Site Inventory whose summary names TCE or PCE. All listed sites are open."""
+    out = []
+    for f in json.loads((ga / "hsi.geojson").read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        site = p.get("HSI__")
+        pdf = ga / "pdf" / f"{site}.pdf"
+        if not g or not pdf.exists():
+            continue
+        chems = ga_pdf_chems(_pdf_text(pdf))
+        if not chems:
+            continue
+        cls = (p.get("Class") or "").strip()
+        url = p.get("Site_Summa") or ""
+        out.append({
+            "id": f"GA-{site}", "state": "GA", "kind": "cleanup",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("Site_Name")), "city": _title(p.get("City")),
+            "chems": chems, "open": True,
+            "status": f"Class {cls}: {GA_CLASSES[cls]}" if cls in GA_CLASSES else "Listed",
+            "indoor_air": False, "vapor": False, "drinking_water": False,
+            "detail": f"Hazardous Site Inventory, site {site}",
+            "url": url if url.startswith(GA_PDF_HOST) else LINKS["GA"],
+        })
+    return out
+
+
+# ---- Arizona ----
+
+AZ_OPEN = {"Active"}
+
+
+def read_az(path: Path | str) -> list[dict]:
+    """Voluntary Remediation sites naming TCE or PCE (confirmed), plus dry cleaners that don't name it (likely)."""
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        if not g:
+            continue
+        chems = chems_in_text(p.get("COCS"))
+        dry = (p.get("SITE_TYPE") or "") == "Dry Cleaner"
+        if not chems and not dry:
+            continue
+        status = p.get("SITE_STATUS") or "Unknown"
+        media = (p.get("MEDIA") or "").lower()
+        rec = {
+            "id": f"AZ-{p.get('SITE_CODE')}", "state": "AZ", "kind": "cleanup" if chems else "dry_cleaner",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("SITE_NAME")), "city": _title(p.get("CITY")),
+            "chems": chems or [chemicals.PCE], "status": status, "open": status in AZ_OPEN,
+            "indoor_air": "air" in media.replace("soil vapor", ""), "vapor": "vapor" in media, "drinking_water": False,
+            "detail": "Voluntary Remediation Program", "url": LINKS["AZ"],
+        }
+        if not chems:
+            rec["chems_note"] = "dry-cleaning solvent, usually PCE"
+        out.append(rec)
+    return out
+
+
+# ---- Missouri ----
+
+MO_STATUS = {
+    "Active": ("Active cleanup", True),
+    "Completed": ("Cleanup completed", False),
+    "Long-Term Stewardship": ("Cleanup done; long-term controls in place", False),
+}
+
+
+def read_mo(path: Path | str) -> list[dict]:
+    """Missouri DNR Hazardous Waste Program cleanup sites whose contaminants name TCE or PCE."""
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        chems = chems_in_text(p.get("CONTAMINS"))
+        if not g or not chems:
+            continue
+        raw_status = p.get("SITESTAT") or "Unknown"
+        status, is_open = MO_STATUS.get(raw_status, (raw_status, True))
+        media = (p.get("CONTAMINS") or "").lower()
+        url = p.get("URL") or ""
+        out.append({
+            "id": f"MO-{p.get('SMARSID')}", "state": "MO", "kind": "cleanup",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("SITENAME")), "city": _title(p.get("CITY")),
+            "chems": chems, "status": status, "open": is_open,
+            "indoor_air": "indoor air" in media, "vapor": "vapor" in media or "soil gas" in media,
+            "drinking_water": "drinking water" in media,
+            "detail": (p.get("DNRPROGRAM") or "").replace("DNR/Hazardous Waste Program/", ""),
+            "url": url if url.startswith("https://dnr.mo.gov/") else LINKS["MO"],
+        })
+    return out
+
+
+# ---- Tennessee ----
+
+def read_tn(path: Path | str) -> list[dict]:
+    """Sites the Tennessee Department of Health reviewed (health consultations) where the chemicals include TCE/PCE."""
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        chems = chems_in_text(p.get("Chemicals"))
+        if not g or not chems:
+            continue
+        media = (p.get("Media_1") or "").lower()
+        out.append({
+            "id": f"TN-{p.get('OBJECTID')}", "state": "TN", "kind": "health",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("Name")), "city": _title(p.get("City")),
+            "chems": chems, "status": "Health review on file", "open": True,
+            "indoor_air": "indoor air" in media, "vapor": "vapor" in media, "drinking_water": "drinking water" in media,
+            "detail": p.get("Media_1") or "",
+            # The layer's report links broke when tn.gov moved its documents, so link the program's page.
+            "url": LINKS["TN"],
+        })
+    return out
+
+
+# ---- Wisconsin ----
+
+def read_wi(path: Path | str, today: datetime | None = None) -> list[dict]:
+    """Wisconsin dry-cleaner cleanups paid for by the Dry Cleaner Environmental Response Fund (likely PCE)."""
+    now = (today or datetime.now(tz=UTC)).timestamp() * 1000
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        if not g:
+            continue
+        end = p.get("END_DATE")
+        closed = end is not None and end <= now
+        out.append({
+            "id": f"WI-{p.get('ACTIVITY_DETAIL_NO')}", "state": "WI", "kind": "dry_cleaner",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("ACTIVITY_DETAIL_NAME")), "city": _title(p.get("LOC_CITY")),
+            "chems": [chemicals.PCE], "chems_note": "dry-cleaning solvent, usually PCE",
+            "status": f"Closed in {_year(end)}" if closed else "Open", "open": not closed,
+            "indoor_air": False, "vapor": False, "drinking_water": False,
+            "detail": "Dry Cleaner Environmental Response Fund",
+            "url": LINKS["WI"].format(id=p.get("DETAIL_SEQ_NO")),
+        })
+    return out
+
+
+# ---- Chemical group only: Michigan, Vermont, Indiana ----
 
 def _is_chlorinated(text: str | None) -> bool:
     return "chlorinated" in (text or "").lower()
@@ -402,6 +620,45 @@ def read_vt(path: Path | str) -> list[dict]:
     return out
 
 
+def _centroid(geom: dict) -> tuple[float, float] | None:
+    """Rough center (lon, lat) of a polygon: the mean of its outer ring(s)."""
+    if not geom:
+        return None
+    if geom["type"] == "Point":
+        return tuple(geom["coordinates"][:2])
+    rings = [geom["coordinates"][0]] if geom["type"] == "Polygon" else [poly[0] for poly in geom["coordinates"]]
+    pts = [pt for ring in rings for pt in ring]
+    if not pts:
+        return None
+    return sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts)
+
+
+def read_in(path: Path | str) -> list[dict]:
+    """Indiana sites with recorded land-use restrictions whose contaminants include chlorinated compounds."""
+    out, seen = [], set()
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p = f["properties"]
+        site = p.get("master_ai_id") or p.get("program_id")
+        center = _centroid(f.get("geometry"))
+        if "chlorinated compounds" not in (p.get("contaminants_of_concern") or "").lower() or not center:
+            continue
+        if site in seen:
+            continue
+        seen.add(site)
+        closure = (p.get("closure_type") or "").strip()
+        pending = not closure or "pending" in closure.lower()
+        doc = p.get("program_documents_url") or ""
+        out.append({
+            "id": f"IN-{site}", "state": "IN", "kind": "chlorinated",
+            "lon": round(center[0], 6), "lat": round(center[1], 6),
+            "name": _title(p.get("facility_name")), "city": _title(p.get("city")),
+            "status": "Closure pending; land-use limits recorded" if pending else "Closed with land-use limits",
+            "open": pending, "detail": p.get("regulatory_program") or "",
+            "url": doc if doc.startswith("https://ecm.idem.in.gov/") else LINKS["IN"],
+        })
+    return out
+
+
 def build(raw: Path, out: Path) -> dict:
     """Write state_sites.geojson (points) and nj_plumes.geojson (polygons)."""
     from . import geo
@@ -412,12 +669,19 @@ def build(raw: Path, out: Path) -> dict:
     ny = read_ny(raw / "ny" / "remediation_tce_pce.csv")
     nm = read_nm(raw / "nm" / "scp.geojson", raw / "nm" / "vrp.geojson")
     fl = read_fl(raw / "fl" / "dscp.geojson")
-    by_state = {"CA": ca, "FL": fl, "NC": nc, "NJ": nj, "NM": nm, "NY": ny}
+    ga = read_ga(raw / "ga")
+    az = read_az(raw / "az" / "vrp.geojson")
+    mo = read_mo(raw / "mo" / "hwp_cleanup.geojson")
+    tn = read_tn(raw / "tn" / "health_sites.geojson")
+    wi = read_wi(raw / "wi" / "derf.geojson")
+    by_state = {"AZ": az, "CA": ca, "FL": fl, "GA": ga, "MO": mo, "NC": nc, "NJ": nj, "NM": nm, "NY": ny, "TN": tn,
+                "WI": wi}
     n_points = geo.write(pd.DataFrame([r for rows in by_state.values() for r in rows]), out / "state_sites.geojson")
     plumes = read_nj_cea(raw / "nj" / "cea_tce_pce.geojson")
     (out / "nj_plumes.geojson").write_text(json.dumps(plumes, separators=(",", ":")), encoding="utf-8")
     groups = {"MI": read_mi(raw / "mi" / "part201_chlorinated.geojson"),
-              "VT": read_vt(raw / "vt" / "hazsites_chlorinated.geojson")}
+              "VT": read_vt(raw / "vt" / "hazsites_chlorinated.geojson"),
+              "IN": read_in(raw / "in" / "restricted_chlorinated.geojson")}
     n_groups = geo.write(pd.DataFrame([r for rows in groups.values() for r in rows]), out / "chlorinated_sites.geojson")
     return {"state_sites": n_points, "state_sites_by_state": {k: len(v) for k, v in by_state.items()},
             "chlorinated_sites": n_groups, "chlorinated_sites_by_state": {k: len(v) for k, v in groups.items()},

@@ -109,8 +109,9 @@ function areasAt(fc, lat, lon) {
   return fc.features.filter((f) => f.geometry && inPolygon(f.geometry, lon, lat)).map((f) => f.properties);
 }
 
-const STATE_NAMES = { CA: "California", FL: "Florida", MI: "Michigan", NC: "North Carolina", NJ: "New Jersey", NM: "New Mexico",
-  NY: "New York", VT: "Vermont" };
+const STATE_NAMES = { AZ: "Arizona", CA: "California", FL: "Florida", GA: "Georgia", IN: "Indiana", MI: "Michigan",
+  MO: "Missouri", NC: "North Carolina", NJ: "New Jersey", NM: "New Mexico", NY: "New York", TN: "Tennessee", VT: "Vermont",
+  WI: "Wisconsin" };
 
 // "confirmed": a government record names TCE or PCE at the site.
 // "likely": records show solvent contamination but don't name TCE or PCE (dry cleaners, "chlorinated solvents").
@@ -139,8 +140,13 @@ const FIPS_STATES = {
   "56": "Wyoming", "60": "American Samoa", "66": "Guam", "69": "the Northern Mariana Islands", "72": "Puerto Rico",
   "78": "the US Virgin Islands",
 };
-const COVERED_FIPS = new Set(["06", "12", "26", "34", "35", "36", "37", "50"]);
+const COVERED_FIPS = new Set(["04", "06", "12", "13", "18", "26", "29", "34", "35", "36", "37", "47", "50", "55"]);
 // County FIPS -> { name, covered } for the state, or null if unknown.
+// "An Indiana", "A New York": the article that goes before a state's name at the start of a sentence.
+function aState(code) {
+  const name = STATE_NAMES[code] || code;
+  return `${/^[AEIOU]/.test(name) ? "An" : "A"} ${name}`;
+}
 function stateCoverage(countyFips) {
   const st = String(countyFips || "").slice(0, 2);
   if (!FIPS_STATES[st]) return null;
@@ -149,5 +155,5 @@ function stateCoverage(countyFips) {
 
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
-    countyLabel, inPolygon, areasAt, STATE_NAMES, stateCoverage, confidence, isCurrent };
+    countyLabel, inPolygon, areasAt, STATE_NAMES, aState, stateCoverage, confidence, isCurrent };
 }

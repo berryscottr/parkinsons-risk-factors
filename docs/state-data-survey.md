@@ -7,64 +7,71 @@ coordinates, and whether it names TCE or PCE. Counts come from querying the live
 The deciding question is whether a record says TCE or PCE. A site list without contaminants can't go on this map,
 because we can't say the solvents are there.
 
-## Tier 1: names TCE or PCE, with coordinates and a bulk download
+How states were found: the state environmental agency's own open data and GIS pages, then a search of every public
+ArcGIS Online item for each remaining state (8,715 items) for layers with a contaminant or chemical field that names
+TCE or PCE. A state that publishes only on its own website, outside ArcGIS, could still have been missed.
 
-| State | Source | Sites | Status |
-|---|---|---|---|
-| California | State Water Board GeoTracker sites (data.ca.gov) | 3,649 | Live |
-| New Jersey | DEP Immediate Environmental Concern cases; Classification Exception Area polygons | 151 + 1,388 areas | Live |
-| New York | DEC Environmental Remediation Sites, data.ny.gov `c6ci-rzpg` (`contaminants` column, one row per contaminant; lat/lon) | 1,392 with coordinates (of 6,089) | Live |
-| New Mexico | NMED Superfund Oversight (`CONTAMINANTS_OF_CONCERN`) and Voluntary Remediation (`CONTAMINATION_TYPE`) layers | 52 name TCE or PCE (more say only "chlorinated solvents") | Live |
+## Confirmed: names TCE or PCE, with coordinates and a bulk download
 
-## Tier 2: state dry-cleaner cleanup programs (contamination confirmed; the solvent is usually PCE)
-
-These list sites where the state confirmed dry-cleaning solvent contamination, like North Carolina's list.
-
-| State | Source | Sites | Status |
-|---|---|---|---|
-| North Carolina | DEQ Dry-Cleaning Solvent Cleanup Act sites | 548 | Live |
-| Florida | DEP Drycleaning Solvent Program Cleanup Sites (ArcGIS, status open/closed/on hold) | 1,289 | Live |
-| Wisconsin | DNR Dry Cleaner Environmental Response Fund layer | 228 | Check what the records cover |
-| Texas, Tennessee, South Carolina | State dry-cleaner programs | ? | PDF lists only; would need parsing |
-
-## Tier 3: names a chemical class ("chlorinated solvents"), not TCE or PCE
-
-Live since 2026-12-04 as "likely" sites (hollow rings), with the wording "chlorinated solvents, a chemical group that
-includes TCE and PCE. The record doesn't say which ones." Never counted as confirmed.
-
-| State | Source | Sites |
+| State | Source | Sites on the map |
 |---|---|---|
-| Michigan | EGLE Part 201 sites (`Contaminants`: "Chlorinated Volatile and Semi Volatile Organic Compounds") | 4,082 of 19,065 |
-| Vermont | ANR Hazardous Waste Sites (`Contaminants`: "Chlorinated Solvents") | 236 of 5,229 |
+| California | State Water Board GeoTracker sites (data.ca.gov) | 3,649 |
+| New Jersey | DEP Immediate Environmental Concern cases; Classification Exception Area polygons | 151 + 1,388 areas |
+| New York | DEC Environmental Remediation Sites, data.ny.gov `c6ci-rzpg` (`contaminants` column, one row per contaminant) | 1,392 (of 6,089) |
+| New Mexico | NMED Superfund Oversight (`CONTAMINANTS_OF_CONCERN`) and Voluntary Remediation (`CONTAMINATION_TYPE`) layers | 52 |
+| Georgia | EPD Hazardous Site Inventory layer (`2025_HSI`, a new layer each July) plus each site's summary PDF, which lists regulated substances | 265 of 453 |
+| Arizona | ADEQ Voluntary Remediation Program layer (`COCS`) | 34 |
+| Missouri | DNR Site Inventory, Hazardous Waste Program cleanup sites (`CONTAMINS`, by medium) | 124 of 4,218 |
+| Tennessee | Department of Health site-specific investigations (`Chemicals`), with links to its health reports | 46 of 132 |
 
-## Tier 4: contaminants only in PDFs or per-site pages
+## Likely: dry-cleaner cleanup programs (contamination confirmed; the solvent is usually PCE)
 
-Possible with parsing, case by case.
+| State | Source | Sites on the map |
+|---|---|---|
+| North Carolina | DEQ Dry-Cleaning Solvent Cleanup Act sites | 548 |
+| Florida | DEP Drycleaning Solvent Program Cleanup Sites | 1,289 |
+| Wisconsin | DNR Dry Cleaner Environmental Response Fund (state-funded dry-cleaning solvent cleanups) | 228 |
+| Arizona | Voluntary Remediation dry cleaners whose record doesn't name the chemical | 8 |
+| Texas, South Carolina | State dry-cleaner programs | PDF lists only; not yet parsed |
 
-| State | Where |
-|---|---|
-| Georgia | Hazardous Site Inventory PDFs list regulated substances per site |
-| Arizona | WQARF Registry annual report lists contaminants per site (mostly PCE/TCE) |
-| Washington | Cleanup and Tank Search site pages list contaminant classes by medium; no bulk export found |
-| Massachusetts | An older release download included a chemicals table per release; current files need a manual check |
-| Oregon | ECSI retired in 2024; data moved to Your DEQ Online |
+## Likely: names a chemical group, not TCE or PCE
 
-## Tier 5: site lists without contaminants
+Shown as "likely" with the wording "a chemical group that includes TCE and PCE. The record doesn't say which ones."
+Never counted as confirmed.
 
-Coordinates and downloads exist, but nothing says which chemicals. Not usable unless a contaminant table turns up.
-Pennsylvania (Land Recycling, 23,694 locations), Illinois (Site Remediation Program, 6,618), Connecticut
-(data.ct.gov `xcxg-6jqp`), Colorado, Indiana, Ohio, Texas (Voluntary Cleanup), Oklahoma and Nevada (brownfields).
-Minnesota's remediation and groundwater atlas services timed out; fields unverified.
+| State | Source | Sites on the map |
+|---|---|---|
+| Michigan | EGLE Part 201 sites ("Chlorinated Volatile and Semi Volatile Organic Compounds") | 4,082 of 19,065 |
+| Vermont | ANR Hazardous Waste Sites ("Chlorinated Solvents") | 235 of 5,229 |
+| Indiana | IDEM Restricted Sites, recorded land-use limits ("Chlorinated Compounds"; one point per site at the center of the restricted area) | 155 of 6,854 polygons |
 
-## Not yet checked
+## Has the data, but not in a form we can use yet
 
-Alabama, Alaska, Arkansas, Delaware, Hawaii, Idaho, Iowa, Kansas, Kentucky, Louisiana, Maine, Maryland, Mississippi,
-Missouri, Montana, Nebraska, New Hampshire, North Dakota, Rhode Island, South Dakota, Utah, Virginia, West Virginia,
-Wyoming, DC and the territories.
+| State | What exists | What's needed |
+|---|---|---|
+| Massachusetts | Release data with a chemicals table per release | mass.gov blocks automated downloads; manual download or a data request |
+| Washington | Ecology lists contaminants per cleanup site (Cleanup and Tank Search); its official GIS layer has none | An export from Ecology. A consultant's 2021 copy with contaminants exists on ArcGIS Online, but it is third-party and out of date |
+| Wyoming | A 2021 copy of the DEQ Voluntary Remediation Program list with contaminants, republished by a nonprofit | An official, current source from WDEQ |
+| Hawaii | A geocoded copy of the Department of Health HEER site list with contaminants, posted by an individual account | An official, current source from HEER |
+| Oregon | ECSI retired in 2024; data moved to Your DEQ Online. DEQ's brownfield layer names TCE/PCE at 4 of 139 sites | A bulk export from Your DEQ Online |
+
+## Site lists without contaminants
+
+Coordinates and downloads exist, but nothing says which chemicals. Pennsylvania (Land Recycling, 23,694 locations),
+Illinois (Site Remediation Program, 6,618), Connecticut (data.ct.gov `xcxg-6jqp`), Colorado, Ohio, Texas (Voluntary
+Cleanup), Oklahoma, Nevada (NDEP corrective actions name 1,1,1-trichloroethane but not TCE or PCE) and Kentucky
+(brownfield inventory, one site). Minnesota's remediation and groundwater atlas services timed out; fields unverified.
+
+## Nothing usable found
+
+No state-published layer that names TCE or PCE turned up for Alabama, Alaska (only an EPA layer of Native land-claim
+sites), Arkansas, Delaware, Idaho, Iowa, Kansas (storage tanks only), Louisiana, Maine, Maryland, Mississippi, Montana,
+Nebraska, New Hampshire, North Dakota, Rhode Island, South Dakota, Utah, Virginia, West Virginia, DC and the territories.
+Federal records (EPA TRI and Superfund) still cover these states.
 
 ## Order of work
 
-1. Done: New York, New Mexico, Florida dry cleaners; search says when a state's records aren't included.
-2. Done: Michigan and Vermont as likely sites.
-3. Massachusetts chemicals table; Georgia and Arizona PDFs.
-4. Finish the unchecked states.
+1. Done: CA, NJ, NC, NY, NM, FL, MI, VT, GA, AZ, MO, TN, WI, IN.
+2. Ask Massachusetts and Washington for exports; look for official Wyoming, Hawaii and Oregon sources.
+3. Parse the Texas and South Carolina dry-cleaner PDFs.
+4. Re-run this survey once a year; Georgia's layer URL changes every July.
