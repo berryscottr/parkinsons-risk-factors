@@ -109,7 +109,22 @@ function areasAt(fc, lat, lon) {
   return fc.features.filter((f) => f.geometry && inPolygon(f.geometry, lon, lat)).map((f) => f.properties);
 }
 
-const STATE_NAMES = { CA: "California", FL: "Florida", NC: "North Carolina", NJ: "New Jersey", NM: "New Mexico", NY: "New York" };
+const STATE_NAMES = { CA: "California", FL: "Florida", MI: "Michigan", NC: "North Carolina", NJ: "New Jersey", NM: "New Mexico",
+  NY: "New York", VT: "Vermont" };
+
+// "confirmed": a government record names TCE or PCE at the site.
+// "likely": records show solvent contamination but don't name TCE or PCE (dry cleaners, "chlorinated solvents").
+function confidence(layer, props) {
+  if (layer === "chl") return "likely";
+  if (layer === "st" && props.kind === "dry_cleaner") return "likely";
+  return "confirmed";
+}
+// Still an issue today: open cleanups, facilities still reporting, Superfund sites still on the list.
+function isCurrent(layer, props) {
+  if (layer === "tri") return props.active === true || props.active === "true";
+  if (layer === "sf") return !/Deleted/i.test(props.npl_status || "");
+  return props.open === true || props.open === "true";
+}
 
 // State FIPS code -> name, for saying when a state's own records aren't on the map yet.
 const FIPS_STATES = {
@@ -124,7 +139,7 @@ const FIPS_STATES = {
   "56": "Wyoming", "60": "American Samoa", "66": "Guam", "69": "the Northern Mariana Islands", "72": "Puerto Rico",
   "78": "the US Virgin Islands",
 };
-const COVERED_FIPS = new Set(["06", "12", "34", "35", "36", "37"]);
+const COVERED_FIPS = new Set(["06", "12", "26", "34", "35", "36", "37", "50"]);
 // County FIPS -> { name, covered } for the state, or null if unknown.
 function stateCoverage(countyFips) {
   const st = String(countyFips || "").slice(0, 2);
@@ -134,5 +149,5 @@ function stateCoverage(countyFips) {
 
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
-    countyLabel, inPolygon, areasAt, STATE_NAMES, stateCoverage };
+    countyLabel, inPolygon, areasAt, STATE_NAMES, stateCoverage, confidence, isCurrent };
 }

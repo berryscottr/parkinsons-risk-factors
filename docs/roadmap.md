@@ -23,7 +23,9 @@
 - [ ] California: drinking water lab results since 1978 (State Water Board EDT library), DTSC EnviroStor
 - [ ] New Jersey: Known Contaminated Sites List (needs a contaminant field to filter on)
 - [x] New York, New Mexico, Florida dry cleaners; search notes when a state's records aren't included
-- [ ] More states, in the order set by the [state data survey](state-data-survey.md): chlorinated-solvent classes (Michigan, Vermont), Massachusetts, Georgia and Arizona PDFs
+- [x] Michigan and Vermont "chlorinated solvents" sites, shown as likely
+- [x] Map key by evidence, not source: confirmed (records name TCE or PCE) vs likely (solvent contamination on record, chemical not named)
+- [ ] More states, in the order set by the [state data survey](state-data-survey.md): Massachusetts, Georgia and Arizona PDFs, then the unchecked states
 - [x] Dry cleaners with no known contamination (NJ and NC historical lists) stay off the map; they are training data for the phase 3 model (decided 2026-12-04)
 
 ## Phase 3: data science

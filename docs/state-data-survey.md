@@ -29,8 +29,8 @@ These list sites where the state confirmed dry-cleaning solvent contamination, l
 
 ## Tier 3: names a chemical class ("chlorinated solvents"), not TCE or PCE
 
-Usable only with honest wording ("chlorinated solvents, which include TCE and PCE"), probably as a separate,
-lighter layer. Decide before building.
+Live since 2026-12-04 as "likely" sites (hollow rings), with the wording "chlorinated solvents, a chemical group that
+includes TCE and PCE. The record doesn't say which ones." Never counted as confirmed.
 
 | State | Source | Sites |
 |---|---|---|
@@ -65,6 +65,6 @@ Wyoming, DC and the territories.
 ## Order of work
 
 1. Done: New York, New Mexico, Florida dry cleaners; search says when a state's records aren't included.
-2. Decide on tier 3 wording, then Michigan and Vermont.
+2. Done: Michigan and Vermont as likely sites.
 3. Massachusetts chemicals table; Georgia and Arizona PDFs.
 4. Finish the unchecked states.
