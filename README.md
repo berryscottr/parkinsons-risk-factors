@@ -1,5 +1,7 @@
 # Solvent Map
 
+**Live: https://berryscottr.github.io/solvent-map/**
+
 A free public map of where trichloroethylene (TCE) and tetrachloroethylene (PCE) are found in the United States, built from EPA and state records.
 
 TCE and PCE are degreasing and dry-cleaning solvents. They get into people through drinking water, outdoor air, and vapor that rises from contaminated groundwater into buildings. Research links TCE exposure to a higher risk of Parkinson's disease:
@@ -30,7 +32,11 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
-Then serve `site/` with any static server, for example `python -m http.server -d site 8000`.
+Then serve `site/` with any static server, for example `python -m http.server -d site 8000`. JavaScript tests: `node --test tests/nearby.test.js`.
+
+## Workflow
+
+Feature branch, then a PR into `main`. CI (ruff, pytest, JS checks and tests) must pass before merge. Every merge to `main` deploys `site/` to GitHub Pages.
 
 ## Method notes
 

@@ -3,49 +3,166 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Solvent Map: TCE and PCE in the US</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io; worker-src blob:; child-src blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Look up TCE and PCE (solvents linked to Parkinson's disease) near any US address, from EPA records, with plain next steps.">
+<title>Solvent Map: TCE and PCE near you</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="viz-root">
+<a class="skip" href="#start-here">Skip to "Start here"</a>
+<main>
 <header>
-  <h1>Where TCE and PCE are in the US</h1>
-  <p class="lede">Trichloroethylene (TCE) and tetrachloroethylene (PCE) are industrial and dry-cleaning solvents.
-  Studies have linked TCE exposure to a higher risk of Parkinson's disease. This map shows places that EPA records
-  tie to these two chemicals. Being near one of them does not mean you were exposed.</p>
+  <h1>Is there TCE or PCE near you?</h1>
+  <p class="lede">TCE and PCE are cleaning solvents that research has linked to Parkinson's disease. Search an address to see the places
+  EPA records connect to them, and what you can do about it.</p>
 </header>
 
-<section class="controls" aria-label="Map layers">
-  <label class="toggle"><input type="checkbox" id="show-tri" checked>
-    <span class="swatch s1" aria-hidden="true"></span> Facilities reporting air releases (EPA TRI)</label>
-  <label class="toggle"><input type="checkbox" id="show-sf" checked>
-    <span class="swatch s2" aria-hidden="true"></span> Superfund sites with TCE/PCE as a contaminant</label>
-  <label class="toggle"><input type="checkbox" id="active-only">
-    Only facilities still reporting in the latest year</label>
-</section>
+<form id="search" class="search" role="search" autocomplete="off">
+  <label for="q" class="visually-hidden">Address, city, or ZIP code</label>
+  <input id="q" name="q" type="search" placeholder="Address, city, or ZIP code" enterkeyhint="search" required>
+  <button type="submit" class="primary">Search</button>
+  <button type="button" id="locate" class="secondary">Use my location</button>
+  <label class="radius">Within
+    <select id="radius">
+      <option value="1">1 mile</option>
+      <option value="3">3 miles</option>
+      <option value="5" selected>5 miles</option>
+      <option value="10">10 miles</option>
+    </select>
+  </label>
+</form>
+<p class="privacy">Your search is sent to <a href="https://photon.komoot.io">Photon</a>, a free map search, to find the location. This site doesn't save or share it.</p>
 
-<div id="map" role="region" aria-label="Map of TCE and PCE sources"></div>
+<section id="results" aria-live="polite"></section>
+
+<div class="map-wrap">
+  <div id="map" role="region" aria-label="Map of TCE and PCE sources"></div>
+  <div class="legend" aria-label="Map key">
+    <label class="toggle"><input type="checkbox" id="show-tri" checked>
+      <span class="swatch s1" aria-hidden="true"></span> Facilities that release TCE/PCE into the air</label>
+    <label class="toggle"><input type="checkbox" id="show-sf" checked>
+      <span class="swatch s2" aria-hidden="true"></span> Superfund sites with TCE/PCE <span class="ring-note">(dark ring: vapor in buildings was a concern)</span></label>
+    <label class="toggle"><input type="checkbox" id="active-only"> Only facilities still reporting</label>
+  </div>
+</div>
 <p class="meta" id="meta"></p>
 
-<section class="explain">
-  <h2>What the layers mean</h2>
-  <p><strong>Facilities reporting air releases.</strong> Plants that reported TCE or PCE to EPA's Toxics Release Inventory.
-  Dot size is the pounds released to air (stack plus fugitive) over all loaded years. Only facilities above federal
-  reporting thresholds report, so small shops such as most dry cleaners are not here.</p>
-  <p><strong>Superfund sites.</strong> Sites on the National Priorities List where an EPA cleanup decision names TCE or PCE
-  as a contaminant of concern. A ring marks sites where soil gas, indoor air or buildings were among the affected
-  media, which points to possible vapor intrusion. This is a small share of all contaminated sites; most are on state lists,
-  which come next.</p>
-  <h2>If you live near one</h2>
-  <p>Your water utility's yearly Consumer Confidence Report lists TCE and PCE results. If you are on a private well,
-  or near a groundwater plume, your state environmental or health agency can tell you about testing indoor air and water.</p>
-  <p class="small">Data: EPA Toxics Release Inventory basic data files; EPA SEMS contaminant of concern data for Superfund
-  decision documents. Basemap © OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors.
-  <a href="https://github.com/berryscottr/solvent-map">Source code and method</a>.</p>
+<section id="start-here" class="start">
+  <h2>Start here if you're worried</h2>
+  <ul>
+    <li><strong>A dot near you is a reason to ask questions, not a diagnosis.</strong> These records show where the chemicals were used,
+      released or found. They don't show whether any reached your home or your body.</li>
+    <li><strong>Parkinson's has many causes.</strong> Age and genes matter, and so do other exposures. Studies find a higher risk with TCE,
+      but most people in those studies did not get Parkinson's, exposed or not.</li>
+    <li><strong>There are simple things you can check.</strong> Your water report, a well test if you have a well, and a call to your state
+      environmental agency if you live near a contaminated site. <a href="#what-to-do">What to do</a> walks through each one.</li>
+  </ul>
 </section>
 
+<section class="learn">
+  <h2>Learn more</h2>
+
+  <details>
+    <summary>What are TCE and PCE?</summary>
+    <p><strong>TCE (trichloroethylene)</strong> is a solvent used to strip grease off metal parts. It has also been in some spot removers,
+    cleaners and adhesives. <strong>PCE (tetrachloroethylene, or "perc")</strong> is the classic dry-cleaning solvent and is also used for
+    degreasing. Both are colorless liquids that evaporate easily and can last for decades in soil and groundwater.</p>
+  </details>
+
+  <details>
+    <summary>How do they get into people?</summary>
+    <ul>
+      <li><strong>Drinking water.</strong> When they reach groundwater, they can end up in wells and public water. Public water is tested
+        for both; the federal limit is 5 parts per billion for each.</li>
+      <li><strong>Outdoor air.</strong> Factories that use them release some into the air. It thins out with distance.</li>
+      <li><strong>Vapor from the ground.</strong> Contaminated groundwater or soil gives off vapor that can seep up into basements and
+        ground floors, much like radon. This is called vapor intrusion, and it can be tested for and fixed.</li>
+      <li><strong>At work.</strong> People who used these solvents on the job, such as in metal shops or dry cleaners, usually had the most
+        exposure.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>What's the link to Parkinson's?</summary>
+    <p>The strongest evidence is for TCE:</p>
+    <ul>
+      <li>Marines and sailors stationed at Camp Lejeune, where TCE and PCE got into the water supply, had a 70% higher risk of Parkinson's
+        than those stationed at Camp Pendleton, whose water was clean
+        (<a href="https://pubmed.ncbi.nlm.nih.gov/37184848/">Goldman et al., JAMA Neurology, 2023</a>).</li>
+      <li>Among older Americans on Medicare, people in areas with the most outdoor TCE had about a 10% higher risk than people in areas with
+        the least, and risk rose with exposure
+        (<a href="https://pubmed.ncbi.nlm.nih.gov/41032742/">Krzyzanowski et al., Neurology, 2025</a>).</li>
+    </ul>
+    <p>These studies show a link, not proof that TCE causes Parkinson's in any one person. The evidence for PCE is thinner, but it's a
+    close chemical relative and the body breaks some of it down into TCE.</p>
+  </details>
+
+  <details id="what-to-do">
+    <summary>What can I do?</summary>
+    <ol>
+      <li><strong>On public water:</strong> find your utility's yearly water quality report (often called a Consumer Confidence Report)
+        on its website or your bill. It lists TCE and PCE if they were found.</li>
+      <li><strong>On a private well:</strong> have it tested for volatile organic compounds (VOCs) by a state-certified lab. Your county
+        or state health department can point you to one.</li>
+      <li><strong>Near a Superfund or cleanup site:</strong> ask your state environmental agency, or the EPA contact for the site, whether
+        homes near you were tested for vapor. If indoor air is a concern, a system like the ones used for radon can vent vapor out from
+        under the floor.</li>
+      <li><strong>Near a facility:</strong> the popup shows how much it reported releasing. Your state air agency can tell you about
+        its permits and any air monitoring nearby.</li>
+    </ol>
+  </details>
+
+  <details>
+    <summary>If you or someone you love has Parkinson's</summary>
+    <p>Finding a site near your home can't tell you what caused a particular person's Parkinson's. Nobody can know that from a map, and
+    it doesn't change care. The <a href="https://www.parkinson.org/">Parkinson's Foundation</a> and the
+    <a href="https://www.michaeljfox.org/">Michael J. Fox Foundation</a> both offer guides, local support and research news, and the
+    Parkinson's Foundation runs a free helpline.</p>
+    <p><strong>Camp Lejeune:</strong> veterans and service members who spent at least 30 days at Camp Lejeune between August 1953 and
+    December 1987 and have Parkinson's may qualify for VA disability benefits, and family members who lived there may qualify for VA
+    health care help. See the <a href="https://www.va.gov/disability/eligibility/hazardous-materials-exposure/camp-lejeune-water-contamination/">VA's Camp Lejeune page</a>.</p>
+  </details>
+
+  <details>
+    <summary>What this map includes, and what it misses</summary>
+    <ul>
+      <li><strong>Facilities:</strong> plants that reported TCE or PCE to EPA's
+        <a href="https://www.epa.gov/toxics-release-inventory-tri-program">Toxics Release Inventory</a> from 2014 on. Dot size shows the
+        pounds released to air over those years. Only larger users have to report, so most dry cleaners aren't here.</li>
+      <li><strong>Superfund sites:</strong> the nation's highest-priority cleanups where EPA named TCE or PCE as a contaminant. Most
+        contaminated sites are on state lists instead. Those are coming next, starting with California, New Jersey and North Carolina.</li>
+      <li><strong>One point per site:</strong> each site is a single dot. Large sites, such as military bases or long groundwater
+        plumes, can reach well beyond it, so a search counts distance to that dot, not to the site's edge.</li>
+      <li><strong>Not yet included:</strong> drinking water test results, modelled outdoor air levels, state cleanup sites, and former dry
+        cleaners. Until they are, no dot near you doesn't mean nothing is there.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>For researchers: data and method</summary>
+    <ul>
+      <li>Sources: EPA TRI basic data files (2014 onward); EPA SEMS contaminant-of-concern data for Superfund decision documents
+        (final and deleted NPL and Superfund Alternative Approach sites).</li>
+      <li>Matching: CAS 79-01-6 (TCE) and 127-18-4 (PCE) where the source has CAS numbers, exact names otherwise. Look-alikes
+        (1,1,1-trichloroethane) and breakdown products (cis-1,2-DCE, vinyl chloride) are excluded.</li>
+      <li>Air releases are TRI stack plus fugitive pounds. The vapor ring marks sites whose decision documents list soil gas, air,
+        buildings or landfill gas among affected media.</li>
+      <li>Download the layers: <a href="data/tri_facilities.geojson">facilities (GeoJSON)</a>,
+        <a href="data/superfund_sites.geojson">Superfund sites (GeoJSON)</a>. Code, tests and roadmap:
+        <a href="https://github.com/berryscottr/solvent-map">GitHub</a>.</li>
+    </ul>
+  </details>
+</section>
+
+<footer class="small">
+  <p>This site is a free public resource, not medical or legal advice. Data: US EPA. Basemap © OpenFreeMap, © OpenMapTiles,
+  © OpenStreetMap contributors. Location search by Photon (Komoot).</p>
+</footer>
+</main>
+
 <script src="vendor/maplibre-gl.js"></script>
+<script src="nearby.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

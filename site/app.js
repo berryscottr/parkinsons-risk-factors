@@ -1,22 +1,27 @@
 "use strict";
+/* global maplibregl, findNearby, describeDistance, pickUSPlace */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
 const C2 = css.getPropertyValue("--series-2").trim();
 const SURFACE = css.getPropertyValue("--surface-1").trim();
+const COLORS = { tri: C1, sf: C2 };
+const SHOW_FIRST = 12;
 
 const map = new maplibregl.Map({
   container: "map",
   style: "https://tiles.openfreemap.org/styles/positron",
   center: [-96, 38.5],
-  zoom: 3.4,
+  zoom: window.innerWidth < 600 ? 2.6 : 3.4,
   attributionControl: { compact: true },
+  cooperativeGestures: window.matchMedia("(pointer: coarse)").matches, // two fingers to pan on phones, so the page still scrolls
 });
-map.addControl(new maplibregl.NavigationControl(), "top-right");
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const $ = (id) => document.getElementById(id);
 
-// All popup text is set with textContent, never innerHTML: the data is public but not ours.
+// All data-driven text goes in with textContent, never innerHTML.
 function el(tag, text, cls) {
   const e = document.createElement(tag);
   if (text != null) e.textContent = text;
@@ -28,15 +33,17 @@ function line(box, key, val) {
   p.append(el("span", key + ": ", "k"), document.createTextNode(val));
   box.append(p);
 }
-const chemLabel = (c) => (Array.isArray(c) ? c : JSON.parse(c || "[]")).join(" and ");
+const list = (v) => (Array.isArray(v) ? v : JSON.parse(v || "[]"));
+const chemWords = (c) => list(c).join(" and ");
+const pounds = (n) => `${fmt.format(n)} lb`;
 
 function triPopup(p) {
   const box = el("div");
   box.append(el("h3", p.name));
   line(box, "Where", `${p.city || ""}, ${p.state || ""}`);
-  line(box, "Chemicals", chemLabel(p.chems));
-  if (p.tce_air_lbs_total) line(box, "TCE to air", `${fmt.format(p.tce_air_lbs_total)} lb total, ${fmt.format(p.tce_air_lbs_last)} lb in ${p.last_year}`);
-  if (p.pce_air_lbs_total) line(box, "PCE to air", `${fmt.format(p.pce_air_lbs_total)} lb total, ${fmt.format(p.pce_air_lbs_last)} lb in ${p.last_year}`);
+  line(box, "Chemicals", chemWords(p.chems));
+  if (p.tce_air_lbs_total) line(box, "TCE to air", `${pounds(p.tce_air_lbs_total)} since ${p.first_year}, ${pounds(p.tce_air_lbs_last)} in ${p.last_year}`);
+  if (p.pce_air_lbs_total) line(box, "PCE to air", `${pounds(p.pce_air_lbs_total)} since ${p.first_year}, ${pounds(p.pce_air_lbs_last)} in ${p.last_year}`);
   line(box, "Reported", `${p.first_year}–${p.last_year}`);
   if (p.sector) line(box, "Industry", p.sector);
   return box;
@@ -45,30 +52,173 @@ function sfPopup(p) {
   const box = el("div");
   box.append(el("h3", p.name));
   line(box, "Where", `${p.city || ""}, ${p.state || ""}`);
-  line(box, "Chemicals", chemLabel(p.chems));
-  const media = Array.isArray(p.media) ? p.media : JSON.parse(p.media || "[]");
-  line(box, "Found in", media.join(", "));
+  line(box, "Chemicals", chemWords(p.chems));
+  line(box, "Found in", list(p.media).join(", "));
   line(box, "Status", p.npl_status || "");
-  if (p.latest_decision_fy) line(box, "Latest cleanup decision", `FY${p.latest_decision_fy}`);
+  if (p.latest_decision_fy) line(box, "Latest cleanup decision", String(p.latest_decision_fy));
   line(box, "EPA ID", p.epa_id);
   return box;
 }
+const POPUP = { tri: triPopup, sf: sfPopup };
 
-map.on("load", async () => {
-  const [tri, sf, meta] = await Promise.all(
-    ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/meta.json"].map((u) => fetch(u).then((r) => r.json()))
+// Plain-language card for the results list.
+function card(item) {
+  const p = item.props;
+  const li = el("li", null, "card");
+  const h = el("h3");
+  const dot = el("span", null, "dot");
+  dot.style.background = COLORS[item.kind];
+  h.append(dot, document.createTextNode(p.name));
+  li.append(h, el("p", `${describeDistance(item.miles)} · ${p.city || ""}, ${p.state || ""}`, "dist"));
+  if (item.kind === "tri") {
+    const lbs = (p.tce_air_lbs_last || 0) + (p.pce_air_lbs_last || 0);
+    const total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
+    li.append(el("p", lbs > 0
+      ? `A facility that reported releasing ${chemWords(p.chems)} into the air: ${pounds(lbs)} in ${p.last_year}.`
+      : `A facility that reported ${chemWords(p.chems)} to EPA, with no air release in ${p.last_year}` +
+        (total > 0 ? ` (${pounds(total)} since ${p.first_year}).` : ".")));
+    li.append(el("p", p.active ? "Still reporting as of the latest data." : `Hasn't reported since ${p.last_year}.`, "status"));
+  } else {
+    li.append(el("p", `A Superfund cleanup site where EPA found ${chemWords(p.chems)} in ${list(p.media).join(", ").toLowerCase()}.`));
+    if (p.vapor) li.append(el("p", "EPA's records list soil gas, air or buildings, which means vapor getting into buildings was a concern here.", "status"));
+    else if (p.groundwater) li.append(el("p", "Groundwater was affected. If you're on a private well nearby, a well test is a good idea.", "status"));
+  }
+  const btn = el("button", "Show on map", "show");
+  btn.type = "button";
+  btn.addEventListener("click", () => {
+    map.flyTo({ center: item.coords, zoom: Math.max(map.getZoom(), 13) });
+    popup.setLngLat(item.coords).setDOMContent(POPUP[item.kind](p)).addTo(map);
+    $("map").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  li.append(btn);
+  return li;
+}
+
+let data = null;
+const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" });
+let here = null;
+let lastPlace = null;
+
+function circle(lon, lat, miles, steps = 64) {
+  const coords = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * 2 * Math.PI;
+    const dLat = (miles / 69) * Math.sin(a);
+    const dLon = ((miles / 69) * Math.cos(a)) / Math.cos((lat * Math.PI) / 180);
+    coords.push([lon + dLon, lat + dLat]);
+  }
+  return { type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: {} };
+}
+
+function showPlace(place) {
+  lastPlace = place;
+  const miles = Number($("radius").value);
+  const found = findNearby(data, place.lat, place.lon, miles);
+  const box = $("results");
+  box.replaceChildren();
+  box.append(el("h2", `Near ${place.label}`));
+  const nTri = found.filter((x) => x.kind === "tri").length;
+  const nSf = found.length - nTri;
+  if (!found.length) {
+    box.append(el("p", `No EPA-listed TCE/PCE facilities or Superfund sites within ${miles} mile${miles > 1 ? "s" : ""}.`, "summary"));
+    box.append(el("p", "This map doesn't cover everything yet: state cleanup sites, former dry cleaners and drinking water results are still to come. Try a larger distance, and your water report is still worth a look (see \"What can I do?\" below)."));
+  } else {
+    const parts = [];
+    if (nTri) parts.push(`${nTri} ${nTri === 1 ? "facility" : "facilities"} that reported air releases`);
+    if (nSf) parts.push(`${nSf} Superfund ${nSf === 1 ? "site" : "sites"}`);
+    box.append(el("p", `Within ${miles} mile${miles > 1 ? "s" : ""}: ${parts.join(" and ")}. Being near one doesn't mean you were exposed. Each entry says what it is and what you can check.`, "summary"));
+    const ol = el("ol");
+    found.slice(0, SHOW_FIRST).forEach((x) => ol.append(card(x)));
+    box.append(ol);
+    box.append(el("p", "Distances are to one point per site. Large sites, such as military bases, can stretch for miles from that point.", "status"));
+    if (found.length > SHOW_FIRST) {
+      const more = el("button", `Show all ${found.length}`, "secondary more");
+      more.type = "button";
+      more.addEventListener("click", () => { found.slice(SHOW_FIRST).forEach((x) => ol.append(card(x))); more.remove(); });
+      box.append(more);
+    }
+  }
+
+  if (!here) {
+    const m = el("div", null, "you-are-here");
+    m.setAttribute("aria-label", "Your search location");
+    here = new maplibregl.Marker({ element: m });
+  }
+  here.setLngLat([place.lon, place.lat]).addTo(map);
+  const ring = circle(place.lon, place.lat, miles);
+  if (map.getSource("radius")) map.getSource("radius").setData(ring);
+  const xs = ring.geometry.coordinates[0].map((c) => c[0]);
+  const ys = ring.geometry.coordinates[0].map((c) => c[1]);
+  map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 24, duration: 800 });
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function showMessage(text) {
+  const box = $("results");
+  box.replaceChildren(el("p", text, "summary"));
+}
+
+async function geocode(q) {
+  // Bias toward the US; we still keep only US matches.
+  const url = `https://photon.komoot.io/api/?limit=5&lang=en&lat=39.5&lon=-98.35&q=${encodeURIComponent(q)}`;
+  const r = await fetch(url, { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`search failed (${r.status})`);
+  return pickUSPlace(await r.json());
+}
+
+$("search").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  showMessage("Searching…");
+  try {
+    await dataReady;
+    const place = await geocode(q);
+    if (place) showPlace(place);
+    else showMessage("We couldn't find that place in the US. Try adding the city and state, or a ZIP code.");
+  } catch {
+    showMessage("The location search isn't responding right now. Try again in a minute, or use the map directly.");
+  }
+});
+
+$("locate").addEventListener("click", () => {
+  if (!navigator.geolocation) return showMessage("Your browser can't share its location. Try typing an address instead.");
+  showMessage("Finding your location…");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => dataReady.then(() => showPlace({ label: "your location", lat: pos.coords.latitude, lon: pos.coords.longitude })),
+    () => showMessage("We couldn't get your location. You can type an address instead."),
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
   );
+});
+
+$("radius").addEventListener("change", () => { if (lastPlace) showPlace(lastPlace); });
+
+// Load the site data right away, independent of the basemap, so search works even if tiles are slow.
+const dataReady = Promise.all(
+  ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/meta.json"].map((u) => fetch(u).then((r) => r.json()))
+).then(([tri, sf, meta]) => {
   for (const f of tri.features) {
     const p = f.properties;
     p.air_total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
   }
-  document.getElementById("meta").textContent =
-    `${fmt.format(meta.tri_facilities)} facilities (TRI ${meta.tri_years[0]}–${meta.tri_years[1]}), ` +
-    `${fmt.format(meta.superfund_sites)} Superfund sites. Built ${meta.built}.`;
+  data = { tri, sf };
+  $("meta").textContent =
+    `${fmt.format(meta.tri_facilities)} facilities (EPA data ${meta.tri_years[0]}–${meta.tri_years[1]}) and ` +
+    `${fmt.format(meta.superfund_sites)} Superfund sites. Updated ${meta.built}.`;
+  return data;
+});
+
+map.on("load", async () => {
+  const { tri, sf } = await dataReady;
+
+  // If someone searched before the basemap finished loading, draw their circle now.
+  const ring = lastPlace ? circle(lastPlace.lon, lastPlace.lat, Number($("radius").value)) : null;
+  map.addSource("radius", { type: "geojson", data: ring || { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "radius-fill", type: "fill", source: "radius", paint: { "fill-color": "#191919", "fill-opacity": 0.05 } });
+  map.addLayer({ id: "radius-line", type: "line", source: "radius", paint: { "line-color": "#191919", "line-width": 1.5, "line-dasharray": [2, 2] } });
 
   map.addSource("sf", { type: "geojson", data: sf });
   map.addSource("tri", { type: "geojson", data: tri });
-
   map.addLayer({
     id: "sf", type: "circle", source: "sf",
     paint: {
@@ -82,9 +232,8 @@ map.on("load", async () => {
   map.addLayer({
     id: "tri", type: "circle", source: "tri",
     paint: {
-      // Area grows with pounds released (square-root scale), floor 3px so small emitters stay visible.
-      "circle-radius": ["interpolate", ["linear"], ["sqrt", ["+", ["get", "air_total"], 1]],
-        1, 3, 100, 8, 1000, 18],
+      // Area grows with pounds released (square-root scale); 3px floor keeps small emitters visible.
+      "circle-radius": ["interpolate", ["linear"], ["sqrt", ["+", ["get", "air_total"], 1]], 1, 3, 100, 8, 1000, 18],
       "circle-color": C1,
       "circle-stroke-color": SURFACE,
       "circle-stroke-width": 1,
@@ -92,14 +241,15 @@ map.on("load", async () => {
     },
   });
 
-  const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" });
-  // One handler for both layers so overlapping dots show the topmost one, not whichever fired last.
-  const render = { tri: triPopup, sf: sfPopup };
+  // One handler for both layers so overlapping dots show the topmost one.
   map.on("click", (e) => {
     const layers = ["tri", "sf"].filter((id) => map.getLayoutProperty(id, "visibility") !== "none");
-    const [top] = map.queryRenderedFeatures(e.point, { layers });
+    const [top] = map.queryRenderedFeatures(
+      [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], // a little slack for fingers
+      { layers }
+    );
     if (!top) return;
-    popup.setLngLat(e.lngLat).setDOMContent(render[top.layer.id](top.properties)).addTo(map);
+    popup.setLngLat(e.lngLat).setDOMContent(POPUP[top.layer.id](top.properties)).addTo(map);
   });
   for (const layer of ["tri", "sf"]) {
     map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
@@ -107,8 +257,8 @@ map.on("load", async () => {
   }
 
   const vis = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-  document.getElementById("show-tri").addEventListener("change", (e) => vis("tri", e.target.checked));
-  document.getElementById("show-sf").addEventListener("change", (e) => vis("sf", e.target.checked));
-  document.getElementById("active-only").addEventListener("change", (e) =>
+  $("show-tri").addEventListener("change", (e) => vis("tri", e.target.checked));
+  $("show-sf").addEventListener("change", (e) => vis("sf", e.target.checked));
+  $("active-only").addEventListener("change", (e) =>
     map.setFilter("tri", e.target.checked ? ["==", ["get", "active"], true] : null));
 });
