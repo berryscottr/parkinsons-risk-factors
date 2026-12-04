@@ -32,9 +32,11 @@ function describeDistance(miles) {
   return `${Math.round(miles)} miles away`;
 }
 
-// Photon (photon.komoot.io) results -> { label, lat, lon } or null. US results only.
+// Photon (photon.komoot.io) results -> { label, lat, lon } or null. US states and territories only
+// (Photon gives Puerto Rico, Guam and the others their own country codes).
+const US_CODES = new Set(["US", "PR", "GU", "VI", "AS", "MP"]);
 function pickUSPlace(photon) {
-  const f = (photon.features || []).find((x) => (x.properties || {}).countrycode === "US");
+  const f = (photon.features || []).find((x) => US_CODES.has((x.properties || {}).countrycode));
   if (!f) return null;
   const p = f.properties;
   const parts = [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street || p.name, p.city || p.county, p.state, p.postcode];
@@ -42,4 +44,52 @@ function pickUSPlace(photon) {
   return { label, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
 }
 
-if (typeof module !== "undefined") module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace };
+// 1-degree grid cells covering a circle; matches cell_key() in src/solventmap/air.py.
+function cellsAround(lat, lon, miles) {
+  const dLat = miles / 69;
+  const dLon = miles / (69 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const keys = new Set();
+  for (let a = Math.floor(lat - dLat); a <= Math.floor(lat + dLat); a++) {
+    for (let b = Math.floor(lon - dLon); b <= Math.floor(lon + dLon); b++) keys.add(`${a}_${b}`);
+  }
+  return [...keys];
+}
+
+// rows: [geoid, lat, lon, tce, tce_pct, pce, pce_pct]. Nearest tract interior point.
+function nearestTract(rows, lat, lon) {
+  let best = null;
+  let bestMiles = Infinity;
+  for (const r of rows) {
+    const m = milesBetween(lat, lon, r[1], r[2]);
+    if (m < bestMiles) { bestMiles = m; best = r; }
+  }
+  if (!best) return null;
+  return { geoid: best[0], county: best[0].slice(0, 5), miles: bestMiles,
+    tce: best[3], tcePct: best[4], pce: best[5], pcePct: best[6] };
+}
+
+// Population percentile -> plain words. pct = share of Americans living where the level is lower.
+function describePercentile(pct) {
+  if (pct == null) return null;
+  const p = Math.round(pct);
+  if (p >= 95) return { band: "among the highest in the US", detail: `higher than where ${p}% of Americans live` };
+  if (p >= 75) return { band: "higher than most of the US", detail: `higher than where ${p}% of Americans live` };
+  if (p >= 25) return { band: "about average for the US", detail: `higher than where ${p}% of Americans live` };
+  return { band: "lower than most of the US", detail: `lower than where ${100 - p}% of Americans live` };
+}
+
+// "Bucks" -> "Bucks County", but Louisiana parishes, Alaska boroughs and Virginia's independent cities differ.
+function countyLabel(fips, name) {
+  if (!name) return "this county";
+  if (/(County|Parish|Borough|Census Area|Municipality|Municipio|city|City)/.test(name)) return name;
+  const st = String(fips).slice(0, 2);
+  if (st === "22") return `${name} Parish`;
+  if (st === "02" || st === "11") return name; // Alaska areas; District of Columbia
+  if (st === "72") return `${name} Municipio`;
+  if (st === "51" && Number(String(fips).slice(2)) >= 510) return `the city of ${name}`;
+  return `${name} County`;
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel };
+}

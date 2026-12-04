@@ -11,18 +11,22 @@ TCE and PCE are degreasing and dry-cleaning solvents. They get into people throu
 
 Both studies show associations, not proof of cause. The evidence for PCE is thinner. The map shows where these chemicals are documented. It does not estimate anyone's exposure or risk.
 
-## What's here now (phase 1: national layers)
+## What's here now
 
-| Layer | Source | Limits |
+Search any US address to see:
+
+| What | Source | Limits |
 |---|---|---|
-| Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program) basic data files, 2014 onward | Only facilities above federal reporting thresholds; most dry cleaners don't report |
-| Superfund sites with TCE/PCE as a contaminant of concern | EPA SEMS "Contaminant of Concern Data for Decision Documents by Media" | National Priorities List sites only, a small share of all contaminated sites |
+| Your area's modelled outdoor TCE and PCE, compared with the rest of the country | EPA AirToxScreen 2020, census blocks averaged to tracts by population | Computer estimates, not measurements |
+| Public water systems in your county that went over the federal TCE or PCE limit | EPA SDWIS (ECHO SDWA download), violation codes 01 and 02 | Matched by county served, not by address; levels under the limit and private wells aren't included |
+| Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program), 2014 onward | Only facilities above federal reporting thresholds; most dry cleaners don't report |
+| Superfund sites with TCE/PCE as a contaminant of concern | EPA SEMS "Contaminant of Concern Data for Decision Documents by Media" | National Priorities List sites only, one point per site |
 
-Next: drinking water results, modelled outdoor air (AirToxScreen), and state cleanup and dry-cleaner lists for California, New Jersey and North Carolina. See [docs/roadmap.md](docs/roadmap.md).
+Next: state cleanup and dry-cleaner lists for California, New Jersey and North Carolina. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
 
-Raw downloads are large (about 60 MB per TRI year) and stay outside the repo.
+Raw downloads are large (about 60 MB per TRI year and 560 MB for the drinking water file) and stay outside the repo. `fetch` skips files it already has.
 
 ```powershell
 python -m venv .venv
@@ -42,6 +46,8 @@ Feature branch, then a PR into `main`. CI (ruff, pytest, JS checks and tests) mu
 
 - Chemicals are matched by CAS number where the source has one (TCE 79-01-6, PCE 127-18-4), otherwise by name. Look-alikes such as 1,1,1-trichloroethane and breakdown products such as cis-1,2-dichloroethene are deliberately excluded.
 - TRI air releases are stack plus fugitive emissions, in pounds. Dot size on the map scales with the square root of total pounds.
+- Air percentiles are population-weighted: the share of US residents in tracts with a lower estimate. A searched point uses the nearest tract interior point (Census 2020 Gazetteer), and that tract's county for the water lookup.
+- Water counts only health-based limit violations, deduplicated per system (violation IDs repeat across systems). Operator names and contact details in the source are never written out.
 - Superfund sites get a ring when soil gas, indoor air, buildings or landfill gas are among the affected media, a sign of possible vapor intrusion.
 
 ## License

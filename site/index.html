@@ -14,8 +14,8 @@
 <main>
 <header>
   <h1>Is there TCE or PCE near you?</h1>
-  <p class="lede">TCE and PCE are cleaning solvents that research has linked to Parkinson's disease. Search an address to see the places
-  EPA records connect to them, and what you can do about it.</p>
+  <p class="lede">TCE and PCE are cleaning solvents that research has linked to Parkinson's disease. Search an address to see your
+  area's outdoor air and drinking water records, nearby places EPA connects to these chemicals, and what you can do.</p>
 </header>
 
 <form id="search" class="search" role="search" autocomplete="off">
@@ -101,7 +101,8 @@
   <details id="what-to-do">
     <summary>What can I do?</summary>
     <ol>
-      <li><strong>On public water:</strong> find your utility's yearly water quality report (often called a Consumer Confidence Report)
+      <li><strong>On public water:</strong> your search shows whether a water system in your county ever went over the limit.
+        Then find your utility's yearly water quality report (often called a Consumer Confidence Report)
         on its website or your bill. It lists TCE and PCE if they were found.</li>
       <li><strong>On a private well:</strong> have it tested for volatile organic compounds (VOCs) by a state-certified lab. Your county
         or state health department can point you to one.</li>
@@ -132,10 +133,15 @@
         pounds released to air over those years. Only larger users have to report, so most dry cleaners aren't here.</li>
       <li><strong>Superfund sites:</strong> the nation's highest-priority cleanups where EPA named TCE or PCE as a contaminant. Most
         contaminated sites are on state lists instead. Those are coming next, starting with California, New Jersey and North Carolina.</li>
+      <li><strong>Outdoor air:</strong> EPA's AirToxScreen 2020 computer estimates for every census tract, shown as how your
+        tract compares with where other Americans live. These are estimates, not measurements.</li>
+      <li><strong>Drinking water:</strong> public water systems that went over the federal limit for TCE or PCE (5 parts per
+        billion), from EPA's drinking water records, matched by the counties each system serves. Results under the limit and
+        private wells aren't included.</li>
       <li><strong>One point per site:</strong> each site is a single dot. Large sites, such as military bases or long groundwater
         plumes, can reach well beyond it, so a search counts distance to that dot, not to the site's edge.</li>
-      <li><strong>Not yet included:</strong> drinking water test results, modelled outdoor air levels, state cleanup sites, and former dry
-        cleaners. Until they are, no dot near you doesn't mean nothing is there.</li>
+      <li><strong>Not yet included:</strong> state cleanup sites and former dry cleaners, which are where most vapor problems are.
+        Until they are, no dot near you doesn't mean nothing is there.</li>
     </ul>
   </details>
 
@@ -143,13 +149,20 @@
     <summary>For researchers: data and method</summary>
     <ul>
       <li>Sources: EPA TRI basic data files (2014 onward); EPA SEMS contaminant-of-concern data for Superfund decision documents
-        (final and deleted NPL and Superfund Alternative Approach sites).</li>
+        (final and deleted NPL and Superfund Alternative Approach sites); EPA AirToxScreen 2020 ambient concentrations by census
+        block; EPA SDWIS via the ECHO SDWA download; Census 2020 Gazetteer tract interior points.</li>
+      <li>Air: block concentrations are averaged to tracts weighted by population. Percentiles are population-weighted: the share
+        of US residents in tracts with a lower estimate. A searched point takes the nearest tract interior point.</li>
+      <li>Water: health-based maximum contaminant level violations only (violation codes 01 and 02; contaminant codes 2984 TCE,
+        2987 PCE), deduplicated per system, matched to counties from each system's served-county records. The searched point's
+        county comes from its tract.</li>
       <li>Matching: CAS 79-01-6 (TCE) and 127-18-4 (PCE) where the source has CAS numbers, exact names otherwise. Look-alikes
         (1,1,1-trichloroethane) and breakdown products (cis-1,2-DCE, vinyl chloride) are excluded.</li>
       <li>Air releases are TRI stack plus fugitive pounds. The vapor ring marks sites whose decision documents list soil gas, air,
         buildings or landfill gas among affected media.</li>
       <li>Download the layers: <a href="data/tri_facilities.geojson">facilities (GeoJSON)</a>,
-        <a href="data/superfund_sites.geojson">Superfund sites (GeoJSON)</a>. Code, tests and roadmap:
+        <a href="data/superfund_sites.geojson">Superfund sites (GeoJSON)</a>,
+        <a href="data/water_by_county.json">water systems by county (JSON)</a>. Code, tests and roadmap:
         <a href="https://github.com/berryscottr/solvent-map">GitHub</a>.</li>
     </ul>
   </details>

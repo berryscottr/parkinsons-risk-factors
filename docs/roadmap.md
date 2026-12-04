@@ -4,13 +4,17 @@
 - [x] TRI facilities reporting TCE/PCE air releases (2014 onward)
 - [x] Superfund NPL sites with TCE/PCE as a contaminant of concern
 - [x] Static map (MapLibre + OpenFreeMap), strict CSP
-- [ ] Modelled outdoor air: EPA AirToxScreen TCE/PCE by census tract
-- [ ] Drinking water: SDWIS TCE/PCE violations (federal limit 5 ppb for each)
+- [x] Modelled outdoor air: EPA AirToxScreen 2020 TCE/PCE, blocks rolled up to tracts, population-weighted national percentiles, served in 1-degree cells
+- [x] Drinking water: SDWIS TCE/PCE limit violations (codes 01/02) by county served, community systems first
 - [x] Address lookup: Photon geocoder (CORS-friendly; the Census geocoder blocks browser calls) plus "use my location"; nothing stored, nothing in the URL
 - [x] Plain-language page: "Start here" for worried visitors, Learn more sections, researcher notes
 - [x] Phone and desktop layouts
 - [x] Host on GitHub Pages: https://berryscottr.github.io/solvent-map/
 - [ ] Monthly GitHub Actions cron: fetch, rebuild, open a PR with the refreshed layers
+
+## Later in phase 1
+- [ ] Air layer on the map itself (tract shading via vector tiles), not just in search results
+- [ ] Show the water system that serves an address, not just the county (needs service-area boundaries; some states publish them)
 
 ## Phase 2: pilot states
 - California: drinking water lab results since 1978 (State Water Board EDT library), GeoTracker groundwater results, DTSC EnviroStor

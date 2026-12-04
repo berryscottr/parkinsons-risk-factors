@@ -14,9 +14,10 @@ from pathlib import Path
 
 import requests
 
-from . import geo, superfund, tri
+from . import air, geo, superfund, tri, water
 
 SUPERFUND_COC_URL = "https://semspub.epa.gov/src/document/HQ/406315"
+GAZETTEER_TRACTS_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_tracts_national.zip"
 
 
 def _years(spec: str) -> list[int]:
@@ -45,6 +46,20 @@ def fetch(data: Path, years: list[int], force: bool) -> None:
     if force or not dest.exists():
         print("Superfund contaminants of concern ...", flush=True)
         _download(SUPERFUND_COC_URL, dest)
+    for chem, name in air.FILE_NAMES.items():
+        for r in air.REGIONS:
+            dest = data / "raw" / "airtoxscreen" / f"{name}_AMBCONC_R{r}.zip"
+            if force or not dest.exists():
+                print(f"AirToxScreen {chem} region {r} ...", flush=True)
+                _download(air.URL.format(region=r, name=name), dest)
+    dest = data / "raw" / "census" / "2020_Gaz_tracts_national.zip"
+    if force or not dest.exists():
+        print("Census tract points ...", flush=True)
+        _download(GAZETTEER_TRACTS_URL, dest)
+    dest = data / "raw" / "sdwa" / "SDWA_latest_downloads.zip"
+    if force or not dest.exists():
+        print("Drinking water violations (about 560 MB) ...", flush=True)
+        _download(water.URL, dest)
 
 
 def build(data: Path, out: Path) -> dict:
@@ -58,11 +73,19 @@ def build(data: Path, out: Path) -> dict:
     sf = superfund.sites(superfund.read(data / "raw" / "superfund" / "coc.xlsx"))
     n_sf = geo.write(sf, out / "superfund_sites.geojson")
 
+    tracts = air.build_tracts(data / "raw" / "airtoxscreen")
+    points = air.read_tract_points(data / "raw" / "census" / "2020_Gaz_tracts_national.zip")
+    air_stats = air.write_cells(tracts, points, out / "air")
+    water_stats = water.build(data / "raw" / "sdwa" / "SDWA_latest_downloads.zip", out / "water_by_county.json")
+
     meta = {
         "built": date.today().isoformat(),
         "tri_years": [int(rows["year"].min()), int(rows["year"].max())],
         "tri_facilities": n_fac,
         "superfund_sites": n_sf,
+        "air_year": 2020,
+        **air_stats,
+        **water_stats,
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta

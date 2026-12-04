@@ -5,5 +5,12 @@
     2024
   ],
   "tri_facilities": 485,
-  "superfund_sites": 889
+  "superfund_sites": 889,
+  "air_year": 2020,
+  "air_tracts": 84778,
+  "air_tracts_unmatched": 29,
+  "air_cells": 967,
+  "water_systems": 434,
+  "water_systems_without_county": 6,
+  "water_counties": 226
 }

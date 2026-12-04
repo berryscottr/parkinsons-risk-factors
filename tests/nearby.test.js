@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -38,4 +38,42 @@ test("pickUSPlace ignores non-US matches", () => {
   };
   assert.deepStrictEqual(pickUSPlace(photon), { label: "Paris, Texas, 75460", lat: 33.66, lon: -95.55 });
   assert.strictEqual(pickUSPlace({ features: [] }), null);
+});
+
+test("cellsAround matches the Python cell keys and covers the circle", () => {
+  assert.deepStrictEqual(cellsAround(37.5, -97.5, 1), ["37_-98"]);
+  // Near a corner, a 10-mile circle reaches four cells.
+  assert.deepStrictEqual(cellsAround(37.98, -97.02, 10).sort(), ["37_-97", "37_-98", "38_-97", "38_-98"]);
+});
+
+test("nearestTract picks the closest interior point and its county", () => {
+  const rows = [["20173000100", 37.70, -97.30, 0.01, 40, 0.02, 60], ["20015020100", 37.90, -97.00, 0.5, 99, null, null]];
+  const t = nearestTract(rows, 37.71, -97.31);
+  assert.strictEqual(t.geoid, "20173000100");
+  assert.strictEqual(t.county, "20173");
+  assert.strictEqual(t.tcePct, 40);
+  assert.strictEqual(nearestTract([], 0, 0), null);
+});
+
+test("describePercentile uses plain bands", () => {
+  assert.strictEqual(describePercentile(97).band, "among the highest in the US");
+  assert.strictEqual(describePercentile(80).band, "higher than most of the US");
+  assert.strictEqual(describePercentile(50).band, "about average for the US");
+  assert.deepStrictEqual(describePercentile(10), { band: "lower than most of the US", detail: "lower than where 90% of Americans live" });
+  assert.strictEqual(describePercentile(null), null);
+});
+
+test("pickUSPlace accepts US territories", () => {
+  const photon = { features: [pt(-66.1, 18.4, { countrycode: "PR", name: "San Juan", state: "Puerto Rico" })] };
+  assert.strictEqual(pickUSPlace(photon).label, "San Juan, Puerto Rico");
+});
+
+test("countyLabel names counties the way locals do", () => {
+  assert.strictEqual(countyLabel("42017", "Bucks"), "Bucks County");
+  assert.strictEqual(countyLabel("22071", "Orleans"), "Orleans Parish");
+  assert.strictEqual(countyLabel("02020", "Anchorage Municipality"), "Anchorage Municipality");
+  assert.strictEqual(countyLabel("51760", "Richmond"), "the city of Richmond");
+  assert.strictEqual(countyLabel("51087", "Henrico"), "Henrico County");
+  assert.strictEqual(countyLabel("30031", ""), "this county");
+  assert.strictEqual(countyLabel("11001", "District of Columbia"), "District of Columbia");
 });
