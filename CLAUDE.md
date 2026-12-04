@@ -14,7 +14,7 @@ Public repo (github.com/berryscottr/parkinsons-risk-factors, renamed from solven
 - Every behavior change gets a test; run `.venv\Scripts\python -m pytest` before calling it done.
 - Time: every record carries `start`/`end` years where its source has them (TRI per-year pounds in `years`/`air`). Sizing and status for a year live in `site/nearby.js` (`statusIn`, `markFor`); never invent a start year for undated records.
 - Concern level: a summary of records ranked against where Americans live, never a chance of Parkinson's. Most places should be no or low; levels above mild need local evidence. Change weights only with a reason, and rerun calibrate.js.
-- Color: confirmed is a filled orange dot, likely an orange ring; concern levels use one orange scale with the word shown. Don't add meaning that depends on telling hues apart.
+- Color: confirmed is a filled orange dot, likely an orange ring; concern levels use one orange scale with the word shown. Don't add meaning that depends on telling hues apart. Zoomed out, dots blend into a heatmap weighted by `heatWeight()` in `site/nearby.js`; the page, basemap and glow follow the system light/dark setting.
 - Wording: associations, not causation. Never say an address causes Parkinson's or estimate personal risk. Proximity is not exposure.
 - Popups and any data-driven text use `textContent`, never `innerHTML`. Keep the CSP in `site/index.html` strict; add a host only when a feature needs it.
 - No personal details about the author or family in this repo.

@@ -35,6 +35,10 @@ Every place carries the years its record covers: the years a factory reported to
 
 Searches take optional years lived at an address. Results then list places active during those years first, with the pounds released or years open in that span, and flag water-system violations in those years. Nothing is scored or summed into a personal risk.
 
+### The map
+
+Zoomed out (below about zoom 7), places blend into one orange glow, weighted so active, confirmed and larger sources count most; between zoom 6.5 and 8.5 the glow fades as the individual dots fade in. The glow shows where records cluster, and states publish very different amounts, so a quiet state may just have fewer records online. The basemap and glow follow the device's light or dark setting, including a switch while the page is open.
+
 ### Concern level
 
 Each search opens with a concern level (no, low, mild, moderate, high, critical) and a 0-100 score. Points come from nearby places within 3 miles (weighted by confidence, status for the years asked about, source size, and distance: 1 / (1 + (miles / 0.4)²)), a mapped plume underfoot, the tract's 2020 outdoor-air percentile (nothing below the 75th, at most 1 point for TCE plus 0.5 for PCE), and county drinking-water violations (at most 1). The score is the population-weighted national percentile of that total: `scripts/calibrate.js` scores all 84,778 census tracts with the page's own `concernPoints()` and writes `site/data/concern.json`. Levels follow score bands (under 50 no, 80 low, 92 mild, 97 moderate, 99.5 high), but moderate needs at least 1 point, high needs 2 points with at least 1 from local sources (air and county water alone stop at moderate), and critical needs a direct pathway (a plume underfoot, or an active confirmed source within a quarter mile). Today about 54% of Americans live at "no," 26% "low," 12% "mild," 6% "moderate," 3% "high," and under 0.1% "critical" by tract. It is not a probability of Parkinson's.
