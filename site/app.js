@@ -1,14 +1,14 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, statusDuring, historyText, duringText */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, statusDuring, historyText, duringText,
+  CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
 const css = getComputedStyle(document.body);
-const C1 = css.getPropertyValue("--series-1").trim();
 const C2 = css.getPropertyValue("--series-2").trim();
 const C3 = css.getPropertyValue("--series-3").trim();
 const SURFACE = css.getPropertyValue("--surface-1").trim();
-// Two kinds of marks: confirmed (filled, orange) and likely (hollow ring, blue). Source details live in the popups.
+// Two kinds of marks, one color: confirmed is a filled dot, likely is a ring. Source details live in the popups.
 const CONFIRMED = C2;
-const LIKELY = C1;
+const LIKELY = C2;
 const LABEL = { confirmed: "Confirmed TCE/PCE", likely: "Likely TCE/PCE" };
 const SHOW_FIRST = 12;
 const FIRST_YEAR = 1970; // the slider's left end; records before the 1980s are rare
@@ -271,6 +271,71 @@ function plumesAt(place) {
   return plumesPromise.then((fc) => areasAt(fc, place.lat, place.lon));
 }
 
+// ---- Concern level ----
+let concernTable = null; // national ranking from data/concern.json
+const LEVEL_TEXT = {
+  no: "Nothing on the record here beyond the low background found across most of the country.",
+  low: "A little on the record nearby, mostly small, far off or closed. Most Americans live at this level or lower.",
+  mild: "Some records nearby. Worth a look at your water report, and a well test if you have a well.",
+  moderate: "More on the record than most places. Worth the checks under \"What can I do,\" and asking your state about any " +
+    "cleanup site close by.",
+  high: "Among the most on the record in the US, with sources close by. Ask your state environmental agency whether homes " +
+    "near the closest sites were tested for vapor or water.",
+  critical: "A direct pathway is on the record: contaminated groundwater mapped under this spot, or an active confirmed " +
+    "source within about a quarter mile. Contact your state environmental agency about testing.",
+};
+const LEVEL_NAME = (l) => l[0].toUpperCase() + l.slice(1);
+
+function concernReasons(r, span) {
+  const out = [];
+  if (r.ground) out.push("Groundwater with TCE or PCE is mapped right under this spot.");
+  if (r.sites >= 0.05 && r.top.length) {
+    const names = r.top.filter((t) => t.pts >= 0.02).map((t) =>
+      `${t.item.props.name || "an unnamed site"} (${describeDistance(t.item.miles).replace(" away", "")}` +
+      `${t.status === "past" ? ", closed" : ""})`);
+    if (names.length) out.push(`Nearby places, the closest and biggest first: ${names.join("; ")}.`);
+  }
+  if (r.air >= 0.05) out.push("Outdoor air: EPA's 2020 estimate here is among the higher ones in the US.");
+  if (r.water >= 0.05) {
+    out.push(span ? "Drinking water: a public system in this county went over the TCE or PCE limit during those years."
+      : "Drinking water: a public system in this county went over the TCE or PCE limit.");
+  }
+  return out;
+}
+
+function concernCard(r, span) {
+  const c = el("div", null, "card area-card concern-card");
+  const { score, level } = concernLevel(r, concernTable.breaks);
+  const h = el("h3");
+  h.append(document.createTextNode("Concern level: "), el("span", LEVEL_NAME(level), `level level-${level}`));
+  c.append(h);
+  const meter = el("div", null, "meter");
+  meter.setAttribute("aria-hidden", "true");
+  LEVELS.forEach((l) => meter.append(el("span", LEVEL_NAME(l), `level-${l}${l === level ? " on" : ""}`)));
+  c.append(meter);
+  const shown = Math.min(score, 99); // "more than where 100% of Americans live" can't be true
+  c.append(el("p", score === 0 ? "Score 0 of 100: nothing on the record adds to it."
+    : `Score ${shown} of 100: more on the record than where ${shown}% of Americans live today.`, "score"));
+  c.append(el("p", LEVEL_TEXT[level]));
+  const reasons = concernReasons(r, span);
+  if (reasons.length) {
+    const ul = el("ul", null, "reasons");
+    reasons.forEach((x) => ul.append(el("li", x)));
+    c.append(ul);
+  }
+  if (span) {
+    c.append(el("p", `For ${span.from === span.to ? span.from : `${span.from}–${span.to}`}: places as they were then. Air is ` +
+      "a 2020 estimate, and records before the 1980s are thin.", "status"));
+  }
+  const note = el("p", "This isn't your chance of getting Parkinson's; records can't show what reached you. ", "status");
+  const how = el("a", "How the concern level works");
+  how.href = "#concern-how";
+  how.addEventListener("click", () => { $("concern-how").open = true; });
+  note.append(how);
+  c.append(note);
+  return c;
+}
+
 async function fillArea(slot, place) {
   try {
     const [rows, waterByCounty, plumes] = await Promise.all([
@@ -281,7 +346,14 @@ async function fillArea(slot, place) {
     if (lastPlace !== place) return; // a newer search replaced this one
     const tract = nearestTract(rows, place.lat, place.lon);
     const entry = tract ? waterByCounty[tract.county] : null;
-    slot.replaceChildren(...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract), waterCard(entry, tract && tract.county, place.span));
+    const cards = [];
+    if (concernTable) {
+      const r = concernPoints({ nearby: findNearby(data, place.lat, place.lon, CONCERN_MILES), tract, water: entry, plumes,
+        span: place.span, latest: LATEST });
+      cards.push(concernCard(r, place.span));
+    }
+    slot.replaceChildren(...cards, ...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract),
+      waterCard(entry, tract && tract.county, place.span));
     const st = tract && stateCoverage(tract.county);
     if (st && st.partial) {
       slot.append(el("p", `${st.name}'s cleanup list doesn't say which chemicals were found, so this map shows only its ` +
@@ -464,8 +536,13 @@ $("year").addEventListener("input", (e) => setMapYear(Number(e.target.value)));
 // Load the site data right away, independent of the basemap, so search works even if tiles are slow.
 const dataReady = Promise.all(
   ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/state_sites.geojson", "data/chlorinated_sites.geojson",
-    "data/meta.json"].map((u) => fetch(u).then((r) => r.json()))
-).then(([tri, sf, st, chl, meta]) => {
+    "data/meta.json", "data/concern.json"].map((u) => fetch(u).then((r) => r.json()))
+).then(([tri, sf, st, chl, meta, concern]) => {
+  concernTable = concern;
+  const dist = LEVELS.map((l) => `${l} ${concern.shares[l] < 0.1 ? "under 0.1" : concern.shares[l]}%`);
+  $("concern-dist").textContent = `How Americans' homes fall across the levels today, by census tract: ${dist.join(", ")}. ` +
+    "Critical depends on the exact spot (a plume underfoot, or a source within about a quarter mile), so tract-wide scores " +
+    "rarely reach it.";
   for (const f of tri.features) {
     const p = f.properties;
     p.air_total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);

@@ -271,6 +271,108 @@ function duringText(layer, p, from, to, latest) {
   return "The record doesn't say whether it was active while you lived here.";
 }
 
+// ---- Concern level for a searched place ----
+// Not a chance of getting Parkinson's: nobody can compute that from records. It's how much the records show around a
+// place (air, water, ground and nearby sources), as points, ranked against where Americans live today.
+// The same function scores every census tract at build time (scripts/calibrate.js), so the page and the national
+// ranking can't drift apart.
+
+const CONCERN_MILES = 3; // sites farther than this add nothing
+const LEVELS = ["no", "low", "mild", "moderate", "high", "critical"];
+
+// Outdoor air: nothing below the 75th percentile (ordinary background), rising toward the top of the country.
+function airPoints(pct) {
+  if (pct == null || pct < 75) return 0;
+  // The 2025 Medicare study found about 10% higher risk from the lowest to the highest areas: a real but modest
+  // difference, so even the top of the country adds less than a confirmed site next door.
+  return ((pct - 75) / 25) ** 2;
+}
+
+// How much a nearby place counts at a distance: about 1 right next door, 0.4 at half a mile, 0.14 at a mile.
+// Vapor and air thin out fast; groundwater can travel farther, which the 3-mile reach allows for.
+function distanceWeight(miles) {
+  return 1 / (1 + (miles / 0.4) ** 2);
+}
+
+// How big a source a place is, before distance and status.
+function sourceSize(kind, p, span, latest) {
+  if (kind === "tri") {
+    let lbs = 0;
+    if (span) {
+      let n = 0;
+      for (let y = span.from; y <= span.to; y++) if (statusIn("tri", p, y, latest) === "active") n++;
+      lbs = n ? airPounds(p, span.from, span.to) / n : 0;
+    }
+    if (!lbs) { // today, or a place that wasn't active then: its average year on record
+      const ys = arr(p.years);
+      lbs = ys.length ? airPounds(p, 0, 9999) / ys.length : 0;
+      if (!span && isCurrent("tri", p)) lbs = airPounds(p, latest, latest) || lbs;
+    }
+    return 0.5 + Math.min(2.5, Math.sqrt(lbs) / 50);
+  }
+  if (kind === "sf") return 2 + (p.vapor === true || p.vapor === "true" ? 0.5 : 0);
+  if (p.kind === "urgent") return 2;
+  if (p.kind === "dry_cleaner" || p.kind === "chlorinated") return 0.8;
+  const yes = (v) => v === true || v === "true";
+  return 1 + (yes(p.indoor_air) || yes(p.vapor) ? 0.5 : 0) + (yes(p.drinking_water) ? 0.5 : 0);
+}
+
+const STATUS_WEIGHT = { active: 1, unknown: 0.4, before: 0.4, past: 0.2 };
+
+// nearby: findNearby() results within CONCERN_MILES. tract: nearestTract() or null. water: the county's entry from
+// water_by_county.json or null. plumes: mapped groundwater areas containing the point. span: years lived, or null
+// for today. Returns points by pathway, the places that count most, and whether there's a direct pathway.
+function concernPoints({ nearby = [], tract = null, water = null, plumes = [], span = null, latest }) {
+  const air = tract ? airPoints(tract.tcePct) + 0.5 * airPoints(tract.pcePct) : 0;
+
+  let waterPts = 0;
+  for (const s of (water && water.systems) || []) {
+    const base = s.type === "community" ? 0.5 : 0.15; // a county link is loose, so these stay small
+    if (span) waterPts += s.first_year <= span.to && s.last_year >= span.from ? base : 0;
+    else waterPts += s.open ? base : base * 0.25;
+  }
+  waterPts = Math.min(1, waterPts);
+
+  const ground = plumes.length ? 2 : 0;
+
+  let raw = 0;
+  let direct = ground > 0;
+  const top = [];
+  for (const item of nearby) {
+    if (item.miles > CONCERN_MILES) continue;
+    const status = span ? statusDuring(item.kind, item.props, span.from, span.to, latest)
+      : statusIn(item.kind, item.props, latest, latest);
+    const conf = confidence(item.kind, item.props) === "confirmed" ? 1 : item.kind === "chl" ? 0.4 : 0.5;
+    const pts = conf * STATUS_WEIGHT[status] * sourceSize(item.kind, item.props, span, latest) * distanceWeight(item.miles);
+    raw += pts;
+    top.push({ item, pts, status });
+    if (status === "active" && item.miles <= 0.25 && (conf === 1 || item.props.kind === "urgent")) direct = true;
+  }
+  // Many small sources add up, but not without limit: a dense city block shouldn't outrank a plume underfoot.
+  const sites = 4 * (1 - Math.exp(-raw / 4));
+  top.sort((a, b) => b.pts - a.pts);
+  const total = air + waterPts + ground + sites;
+  return { total, air, water: waterPts, ground, sites, direct, top: top.slice(0, 3) };
+}
+
+// breaks: totals at each 0.1% of the US population, lowest first (from calibrate.js). Score 0-100 = the share of
+// Americans living where the total is lower. Level: by score, but each step up also needs enough on the record.
+function concernLevel(result, breaks) {
+  const t = result.total;
+  let lo = 0;
+  let hi = breaks.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (breaks[mid] < t) lo = mid + 1; else hi = mid; }
+  const score = t < 0.05 ? 0 : Math.min(100, Math.round((100 * lo) / (breaks.length - 1)));
+  let i = score < 50 ? 0 : score < 80 ? 1 : score < 92 ? 2 : score < 97 ? 3 : score < 99.5 ? 4 : 5;
+  if (t < 0.1) i = 0;
+  if (i >= 3 && t < 1) i = 2; // moderate needs at least a point of evidence
+  if (i >= 4 && t < 2) i = 3; // high needs two
+  // ...and high needs local evidence: county water and tract air are regional, so alone they stop at moderate.
+  if (i >= 4 && result.sites + result.ground < 1) i = 3;
+  if (i === 5 && !result.direct) i = 4; // critical needs a direct pathway: a plume underfoot or an active source next door
+  return { score, level: LEVELS[i] };
+}
+
 // State FIPS code -> name, for saying when a state's own records aren't on the map yet.
 const FIPS_STATES = {
   "01": "Alabama", "02": "Alaska", "04": "Arizona", "05": "Arkansas", "06": "California", "08": "Colorado", "09": "Connecticut",
@@ -356,5 +458,6 @@ const STATE_KIND = {
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-    recordYears, statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText };
+    recordYears, statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText,
+    CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };
 }

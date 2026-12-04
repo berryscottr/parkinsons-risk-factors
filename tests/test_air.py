@@ -46,5 +46,5 @@ def test_write_cells(tmp_path):
     stats = air.write_cells(tracts, points, tmp_path / "air")
     assert stats == {"air_tracts": 1, "air_tracts_unmatched": 1, "air_cells": 1}
     rows = json.loads((tmp_path / "air" / "37_-98.json").read_text())
-    assert rows == [["20173000100", 37.7, -97.3, 0.0123, 42, None, None]]
+    assert rows == [["20173000100", 37.7, -97.3, 0.0123, 42, None, None, 40]]  # last: population
     assert json.loads((tmp_path / "air" / "index.json").read_text()) == ["37_-98"]
