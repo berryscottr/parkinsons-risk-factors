@@ -1,0 +1,43 @@
+# Solvent Map
+
+A free public map of where trichloroethylene (TCE) and tetrachloroethylene (PCE) are found in the United States, built from EPA and state records.
+
+TCE and PCE are degreasing and dry-cleaning solvents. They get into people through drinking water, outdoor air, and vapor that rises from contaminated groundwater into buildings. Research links TCE exposure to a higher risk of Parkinson's disease:
+
+- Veterans stationed at Camp Lejeune, where TCE and PCE contaminated the water, had a 70% higher risk of Parkinson's than veterans stationed at Camp Pendleton ([Goldman et al., JAMA Neurology, 2023](https://pubmed.ncbi.nlm.nih.gov/37184848/)).
+- Among Medicare beneficiaries, those in areas with the highest modelled outdoor TCE had about 10% higher Parkinson's risk than those in the lowest, rising with exposure ([Krzyzanowski et al., Neurology, 2025](https://pubmed.ncbi.nlm.nih.gov/41032742/)).
+
+Both studies show associations, not proof of cause. The evidence for PCE is thinner. The map shows where these chemicals are documented. It does not estimate anyone's exposure or risk.
+
+## What's here now (phase 1: national layers)
+
+| Layer | Source | Limits |
+|---|---|---|
+| Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program) basic data files, 2014 onward | Only facilities above federal reporting thresholds; most dry cleaners don't report |
+| Superfund sites with TCE/PCE as a contaminant of concern | EPA SEMS "Contaminant of Concern Data for Decision Documents by Media" | National Priorities List sites only, a small share of all contaminated sites |
+
+Next: drinking water results, modelled outdoor air (AirToxScreen), and state cleanup and dry-cleaner lists for California, New Jersey and North Carolina. See [docs/roadmap.md](docs/roadmap.md).
+
+## Run it
+
+Raw downloads are large (about 60 MB per TRI year) and stay outside the repo.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\solventmap fetch --data C:\solvent-data --years 2014-2024
+.venv\Scripts\solventmap build --data C:\solvent-data --out site\data
+.venv\Scripts\python -m pytest
+```
+
+Then serve `site/` with any static server, for example `python -m http.server -d site 8000`.
+
+## Method notes
+
+- Chemicals are matched by CAS number where the source has one (TCE 79-01-6, PCE 127-18-4), otherwise by name. Look-alikes such as 1,1,1-trichloroethane and breakdown products such as cis-1,2-dichloroethene are deliberately excluded.
+- TRI air releases are stack plus fugitive emissions, in pounds. Dot size on the map scales with the square root of total pounds.
+- Superfund sites get a ring when soil gas, indoor air, buildings or landfill gas are among the affected media, a sign of possible vapor intrusion.
+
+## License
+
+Code: MIT. Data comes from US government sources and is in the public domain. Basemap © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.
