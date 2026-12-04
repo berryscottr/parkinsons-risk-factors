@@ -1,3 +1,5 @@
+import json
+
 import pandas as pd
 
 from solventmap import superfund
@@ -39,3 +41,23 @@ def test_read_and_rollup(tmp_path):
     assert a["latest_decision_fy"] == 2012
     assert abs(a["lon"] + 70.89) < 1e-9  # "-070.89" parses
     assert pd.isna(s.loc["MAD3"]["lat"])  # kept, dropped later by geo.write
+
+
+def test_npl_dates_join_by_epa_id(tmp_path):
+    p = tmp_path / "npl.geojson"
+    p.write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": None, "properties": {
+            "Site_EPA_ID": "MAD1", "Status": "Deleted NPL Site", "Proposed_Date": "06/24/1988",
+            "Listing_Date": "03/31/1989", "Construction_Completion_Date": "03/02/1993", "Deletion_Date": "07/26/1996"}},
+        {"type": "Feature", "geometry": None, "properties": {
+            "Site_EPA_ID": "MAD3", "Proposed_Date": None, "Listing_Date": "08/30/1990",
+            "Construction_Completion_Date": None, "Deletion_Date": None}},
+    ]}), encoding="utf-8")
+    dates = superfund.read_npl_dates(p)
+    assert dates["MAD1"] == {"start": 1988, "built": 1993, "end": 1996}
+    assert dates["MAD3"] == {"start": 1990, "built": None, "end": None}
+    xl = _workbook(tmp_path, [_row("ACME PLANT", "MAD1", "Groundwater", "TRICHLOROETHENE"),
+                              _row("SAA SITE", "MAD9", "Groundwater", "TRICHLOROETHENE")])
+    s = superfund.sites(superfund.read(xl), dates).set_index("epa_id")
+    assert s.loc["MAD1", "end"] == 1996
+    assert pd.isna(s.loc["MAD9", "start"])  # not on the NPL list: no dates

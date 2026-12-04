@@ -134,12 +134,14 @@ def fetch(raw: Path, force: bool, download) -> None:
         (NM_SCP_URL, raw / "nm" / "scp.geojson", {
             "out_fields": "NAME,CITY,COUNTY,CONTAMINANTS_OF_CONCERN,MEDIA_IMPACTED,REGULATORY_STATUS"}),
         (NM_VRP_URL, raw / "nm" / "vrp.geojson", {
-            "out_fields": "VRP_ID_NUM,SITE_NAME,CITY_TOWN_COUNTY,CONTAMINATION_TYPE,STATUS"}),
+            "out_fields": "VRP_ID_NUM,SITE_NAME,CITY_TOWN_COUNTY,CONTAMINATION_TYPE,STATUS,APPLICATION_RECD,"
+                          "CERT_OF_COMPLETION"}),
         (FL_DSCP_URL, raw / "fl" / "dscp.geojson", {"out_fields": "ERIC_ID,NAME,CITY,COUNTY,STATUS,DOCUMENTS"}),
         (GA_HSI_URL, raw / "ga" / "hsi.geojson", {
             "out_fields": "HSI__,Site_Name,City,County,Class,Site_Summa,Lattitude,Longitude"}),
         (AZ_VRP_URL, raw / "az" / "vrp.geojson", {
-            "out_fields": "SITE_NAME,SITE_TYPE,SITE_CODE,SITE_STATUS,CITY,COCS,MEDIA,LATITUDE,LONGITUDE"}),
+            "out_fields": "SITE_NAME,SITE_TYPE,SITE_CODE,SITE_STATUS,CITY,COCS,MEDIA,LATITUDE,LONGITUDE,"
+                          "DATE_SITE_ACCEPTED,DATE_CLOSED"}),
         (MO_URL, raw / "mo" / "hwp_cleanup.geojson", {
             "out_fields": "SMARSID,SITENAME,CITY,SITESTAT,CONTAMINS,URL,DNRPROGRAM"}),
         (TN_URL, raw / "tn" / "health_sites.geojson", {
@@ -190,6 +192,23 @@ def _year(ms) -> int | None:
         return None
 
 
+def _iso_year(s) -> int | None:
+    """Year from an ISO date string such as 1994-08-25T00:00:00Z; None if blank or unreadable."""
+    m = re.match(r"\s*(\d{4})-\d{2}-\d{2}", s or "")
+    return int(m.group(1)) if m and 1900 < int(m.group(1)) < 2100 else None
+
+
+def dated(start: int | None, end: int | None, is_open: bool) -> dict:
+    """The years a record covers: when it was found or reported, and when it was closed.
+
+    An open case has no end year. A closed case keeps its closing year only when it isn't before the start.
+    """
+    end = None if is_open else end
+    if start and end and end < start:
+        end = None
+    return {"start": start, "end": end}
+
+
 # ---- California ----
 
 CA_SKIP_TYPES = {"Non-Case Information", "Project"}
@@ -215,6 +234,9 @@ def read_ca(path: Path | str) -> list[dict]:
             "vapor": "Soil Vapor" in media or "Indoor Air" in media,
             "drinking_water": "drinking water" in media.lower(),
             "detail": r.CASE_TYPE, "url": LINKS["CA"].format(id=r.GLOBAL_ID),
+            # Start: when the case began (or the leak was reported). End: no further action, else the status date.
+            **dated(min(filter(None, [_iso_year(r.BEGIN_DATE), _iso_year(r.LEAK_REPORTED_DATE)]), default=None),
+                    _iso_year(r.NO_FURTHER_ACTION_DATE) or _iso_year(r.STATUS_DATE), r.STATUS.startswith("Open")),
         })
     return out
 
@@ -239,7 +261,7 @@ def read_nj_iec(path: Path | str) -> list[dict]:
             "chems": chems, "status": status, "open": status != "Receptor Addressed",
             "indoor_air": vapor, "vapor": vapor, "drinking_water": p.get("IEC_TYPE") == "Potable Well Contamination",
             "detail": f"{p.get('IEC_TYPE')}, identified {year}" if year else p.get("IEC_TYPE"),
-            "url": LINKS["NJ"],
+            "url": LINKS["NJ"], **dated(year, None, True),
         })
     return out
 
@@ -373,6 +395,7 @@ def read_nm(scp_path: Path | str, vrp_path: Path | str) -> list[dict]:
             "chems": chems, "status": status, "open": is_open,
             "indoor_air": "indoor" in text, "vapor": "vapor" in text, "drinking_water": False,
             "detail": "Voluntary Remediation Program", "url": LINKS["NM"],
+            **dated(_year(p.get("APPLICATION_RECD")), _year(p.get("CERT_OF_COMPLETION")), is_open),
         })
     return out
 
@@ -488,6 +511,7 @@ def read_az(path: Path | str) -> list[dict]:
             "chems": chems or [chemicals.PCE], "status": status, "open": status in AZ_OPEN,
             "indoor_air": "air" in media.replace("soil vapor", ""), "vapor": "vapor" in media, "drinking_water": False,
             "detail": "Voluntary Remediation Program", "url": LINKS["AZ"],
+            **dated(_year(p.get("DATE_SITE_ACCEPTED")), _year(p.get("DATE_CLOSED")), status in AZ_OPEN),
         }
         if not chems:
             rec["chems_note"] = "dry-cleaning solvent, usually PCE"
@@ -576,6 +600,7 @@ def read_wi(path: Path | str, today: datetime | None = None) -> list[dict]:
             "indoor_air": False, "vapor": False, "drinking_water": False,
             "detail": "Dry Cleaner Environmental Response Fund",
             "url": LINKS["WI"].format(id=p.get("DETAIL_SEQ_NO")),
+            **dated(_year(p.get("START_DATE")), _year(end), not closed),
         })
     return out
 
@@ -623,6 +648,7 @@ def read_vt(path: Path | str) -> list[dict]:
             "status": f"Closed in {closed}" if closed else "Open", "open": not closed,
             "detail": "" if p.get("Source_Of_Contamination") in (None, "", "Other") else p["Source_Of_Contamination"],
             "url": doc if doc.startswith("https://anrweb.vt.gov/") else "https://anrweb.vt.gov/DEC/ERT/HazSites.aspx",
+            **dated(None, closed, not closed),
         })
     return out
 

@@ -1,6 +1,6 @@
 """solventmap: download raw data and build the map layers.
 
-    solventmap fetch --data C:\\solvent-data --years 2014-2024
+    solventmap fetch --data C:\\solvent-data --years 1987-2024
     solventmap build --data C:\\solvent-data --out site\\data
 """
 
@@ -66,6 +66,11 @@ def fetch(data: Path, years: list[int], force: bool) -> None:
     if force or not dest.exists():
         print("Drinking water violations (about 560 MB) ...", flush=True)
         _download(water.URL, dest)
+    dest = data / "raw" / "superfund" / "npl_status.geojson"
+    if force or not dest.exists():
+        print("Superfund NPL dates ...", flush=True)
+        from . import arcgis
+        arcgis.save_layer(superfund.NPL_STATUS_URL, dest, out_fields=superfund.NPL_FIELDS)
     states.fetch(data / "raw" / "states", force, _download)
     dry_cleaners.fetch(data / "raw" / "states", force, _download, _post)
 
@@ -78,7 +83,8 @@ def build(data: Path, out: Path) -> dict:
     fac = tri.facilities(rows)
     n_fac = geo.write(fac, out / "tri_facilities.geojson")
 
-    sf = superfund.sites(superfund.read(data / "raw" / "superfund" / "coc.xlsx"))
+    sf = superfund.sites(superfund.read(data / "raw" / "superfund" / "coc.xlsx"),
+                         superfund.read_npl_dates(data / "raw" / "superfund" / "npl_status.geojson"))
     n_sf = geo.write(sf, out / "superfund_sites.geojson")
 
     tracts = air.build_tracts(data / "raw" / "airtoxscreen")
@@ -106,7 +112,7 @@ def main(argv: list[str] | None = None) -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch", help="download raw source files")
     f.add_argument("--data", type=Path, required=True)
-    f.add_argument("--years", default="2014-2024")
+    f.add_argument("--years", default="1987-2024")
     f.add_argument("--force", action="store_true")
     b = sub.add_parser("build", help="build GeoJSON map layers")
     b.add_argument("--data", type=Path, required=True)

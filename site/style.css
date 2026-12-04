@@ -131,3 +131,23 @@ footer { margin-top: 28px; }
 .swatch.likely, .dot.likely { background: transparent; border: 2px solid var(--series-1); }
 .legend-note { margin: 4px 2px 0; font-size: 0.85rem; color: var(--text-secondary); }
 .tag { margin: 0 0 4px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); }
+
+/* Years lived somewhere */
+.lived { grid-column: 1 / -1; border: 0; padding: 0; margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+  color: var(--text-secondary); font-size: 0.95rem; }
+.lived legend { padding: 0; margin-bottom: 4px; float: left; width: 100%; }
+.lived input { font: inherit; font-size: 17px; width: 6.5em; min-height: 44px; padding: 6px 10px; margin-left: 4px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
+
+/* Year slider */
+.timeline { margin: 10px 2px 0; }
+.timeline label { font-weight: 600; font-size: 0.95rem; }
+.timeline output { font-variant-numeric: tabular-nums; }
+.timeline input[type=range] { width: 100%; min-height: 32px; accent-color: var(--accent); }
+.ticks { position: relative; height: 1.2em; font-size: 0.8rem; color: var(--text-secondary); }
+.ticks span { position: absolute; transform: translateX(-50%); }
+.ticks span:first-child { left: 0; transform: none; }
+.ticks span:nth-child(2) { left: 31.5%; }
+.ticks span:nth-child(3) { left: 55.6%; }
+.ticks span:last-child { right: 0; transform: none; }
+.when { font-weight: 600; }

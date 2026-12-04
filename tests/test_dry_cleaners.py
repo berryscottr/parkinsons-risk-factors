@@ -114,3 +114,19 @@ def test_read_oh_vap_drops_staff_names(tmp_path):
     (a,) = d.read_oh(p)
     assert a["name"] == "Dublin Cleaners" and a["lat"] == 40.11 and not a["open"]
     assert "Person" not in json.dumps(a)
+
+
+def test_read_nv_keeps_report_and_closure_years(tmp_path):
+    from datetime import UTC, datetime
+    ms = lambda y: int(datetime(y, 6, 1, tzinfo=UTC).timestamp() * 1000)  # noqa: E731
+    p = _gj(tmp_path, "nv.geojson", [
+        {"EventID": 1, "FacilityName": "Plant", "City": "Reno", "CONTAMINANT": "Solvents",
+         "ContaminantDesc": "PCE in groundwater", "ClosureStatus": "CLOSED", "ReportDate": ms(1995),
+         "ClosureDate": ms(2004), "Lat_Decdeg": 39.5, "Long_Decdeg": -119.8},
+        {"EventID": 2, "FacilityName": "Sun Cleaners", "City": "X", "CONTAMINANT": "Solvents",
+         "ClosureStatus": "OPEN", "ReportDate": ms(2012), "ClosureDate": None,
+         "Lat_Decdeg": 36.1, "Long_Decdeg": -115.1},
+    ])
+    a, b = d.read_nv(p)
+    assert (a["start"], a["end"]) == (1995, 2004)
+    assert (b["kind"], b["start"], b["end"]) == ("dry_cleaner", 2012, None)

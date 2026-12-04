@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import chemicals
-from .states import _title, chems_in_text
+from .states import _title, _year, chems_in_text, dated
 
 IL_URL = "https://geoservices.epa.illinois.gov/arcgis/rest/services/Land/SrpSites/MapServer/0"
 CT_URL = "https://data.ct.gov/resource/xcxg-6jqp.csv"
@@ -160,15 +160,17 @@ def read_nv(path: Path | str) -> list[dict]:
         seen.add(event)
         is_open = (p.get("ClosureStatus") or "").upper() != "CLOSED"
         status = "Open" if is_open else "Closed"
+        years = dated(_year(p.get("ReportDate")), _year(p.get("ClosureDate")), is_open)
         if chems:
             out.append({
                 "id": f"NV-{event}", "state": "NV", "kind": "cleanup", "lat": xy[0], "lon": xy[1],
                 "name": _title(p.get("FacilityName")), "city": _title(p.get("City")), "chems": chems,
                 "status": status, "open": is_open, "indoor_air": False, "vapor": False, "drinking_water": False,
-                "detail": "", "url": LINKS["NV"],
+                "detail": "", "url": LINKS["NV"], **years,
             })
         else:
-            out.append(_dry("NV", event, *xy, p.get("FacilityName"), p.get("City"), status, is_open, LINKS["NV"]))
+            out.append(_dry("NV", event, *xy, p.get("FacilityName"), p.get("City"), status, is_open, LINKS["NV"])
+                       | years)
     return out
 
 
@@ -284,7 +286,8 @@ def fetch(raw: Path, force: bool, download, post) -> None:
         (IL_URL, raw / "il" / "srp.geojson", "IEPAID,SiteName,SiteCity,SiteType,Active,Latitude,Longitude"),
         (PA_URL, raw / "pa" / "land_recycling.geojson", "SITE_ID,SITE_NAME,SITE_STATU"),
         (NV_URL, raw / "nv" / "corrective_action.geojson",
-         "EventID,AltSiteID,FacilityName,City,CONTAMINANT,ContaminantDesc,ClosureStatus,Lat_Decdeg,Long_Decdeg"),
+         "EventID,AltSiteID,FacilityName,City,CONTAMINANT,ContaminantDesc,ClosureStatus,ReportDate,ClosureDate,"
+         "Lat_Decdeg,Long_Decdeg"),
         (KY_URL, raw / "ky" / "brownfields.geojson",
          "OBJECTID,Number,Property_Name,City,Past_Uses,Known_Contamination,Remediation_Status,Latitude,Longitude"),
         (OK_URL, raw / "ok" / "brownfields.geojson",

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io; worker-src blob:; child-src blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Look up TCE and PCE (solvents linked to Parkinson's disease) near any US address, from EPA records, with plain next steps.">
-<title>Solvent Map: TCE and PCE near you</title>
+<meta name="description" content="Parkinson's Risk Factor Map: check any US address, where you live now or lived in the past, for TCE and PCE, two solvents linked to Parkinson's disease. Free, from EPA and state records, with plain next steps.">
+<title>Parkinson's Risk Factor Map: solvents near where you live and lived</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css?v=__BUILD__">
 </head>
@@ -13,9 +13,10 @@
 <a class="skip" href="#start-here">Skip to "Start here"</a>
 <main>
 <header>
-  <h1>Is there TCE or PCE near you?</h1>
-  <p class="lede">TCE and PCE are cleaning solvents that research has linked to Parkinson's disease. Search an address to see your
-  area's outdoor air and drinking water records, nearby places EPA connects to these chemicals, and what you can do.</p>
+  <h1>Parkinson's Risk Factor Map</h1>
+  <p class="lede">Two industrial solvents, TCE and PCE, are linked to a higher risk of Parkinson's disease. Search where you live
+  now, or anywhere you've lived, to see which places nearby records connect to them, for how long, and what you can do.
+  The map shows records, not anyone's personal risk.</p>
 </header>
 
 <form id="search" class="search" role="search" autocomplete="off">
@@ -31,21 +32,33 @@
       <option value="10">10 miles</option>
     </select>
   </label>
+  <fieldset class="lived">
+    <legend>Lived there in the past? Add the years (optional)</legend>
+    <label>From <input id="from" type="number" inputmode="numeric" min="1900" max="2100" placeholder="1975"></label>
+    <label>to <input id="to" type="number" inputmode="numeric" min="1900" max="2100" placeholder="1990"></label>
+  </fieldset>
 </form>
 <p class="privacy">Your search is sent to <a href="https://photon.komoot.io">Photon</a>, a free map search, to find the location. This site doesn't save or share it.</p>
 
 <section id="results" aria-live="polite"></section>
 
 <div class="map-wrap">
-  <div id="map" role="region" aria-label="Map of TCE and PCE sources"></div>
+  <div id="map" role="region" aria-label="Map of places linked to TCE and PCE"></div>
   <div class="legend" aria-label="Map key">
     <label class="toggle"><input type="checkbox" id="show-confirmed" checked>
       <span class="swatch confirmed" aria-hidden="true"></span> <span><strong>Confirmed</strong>: records name TCE or PCE here</span></label>
     <label class="toggle"><input type="checkbox" id="show-likely" checked>
       <span class="swatch likely" aria-hidden="true"></span> <span><strong>Likely</strong>: records point to TCE or PCE here but don't confirm it</span></label>
-    <label class="toggle"><input type="checkbox" id="only-current"> Hide closed cases</label>
+    <label class="toggle"><input type="checkbox" id="only-current"> Hide places closed by then</label>
   </div>
-  <p class="legend-note">Faded: closed. Bigger dots released more into the air. Shaded areas: mapped groundwater contamination (New Jersey). Tap any dot for details.</p>
+  <div class="timeline">
+    <label for="year">Show the map as of <output id="year-out" for="year">now</output></label>
+    <input id="year" type="range" min="1970" max="2024" step="1" value="2024">
+    <div class="ticks" aria-hidden="true"><span>1970</span><span>1987</span><span>2000</span><span>now</span></div>
+  </div>
+  <p class="legend-note" id="legend-note">Bigger dots: more pounds released into the air so far (factories), or more years as an open
+  cleanup case. Small, faded dots: stopped or cleaned up by the year shown. Faded full-size dots: the records don't cover that
+  year. Shaded areas: mapped groundwater contamination (New Jersey). Tap any dot for details.</p>
 </div>
 <p class="meta" id="meta"></p>
 
@@ -56,6 +69,9 @@
       released or found. They don't show whether any reached your home or your body.</li>
     <li><strong>Parkinson's has many causes.</strong> Age and genes matter, and so do other exposures. Studies find a higher risk with TCE,
       but most people in those studies did not get Parkinson's, exposed or not.</li>
+    <li><strong>Time matters, and so does the past.</strong> Parkinson's develops over decades, so where you lived years ago can matter
+      as much as where you live now. Add the years you lived somewhere to see what records show for that time. Records rarely go
+      back before the 1980s, so earlier years are often blank.</li>
     <li><strong>There are simple things you can check.</strong> Your water report, a well test if you have a well, and a call to your state
       environmental agency if you live near a contaminated site. <a href="#what-to-do">What to do</a> walks through each one.</li>
   </ul>
@@ -63,6 +79,21 @@
 
 <section class="learn">
   <h2>Learn more</h2>
+
+  <details>
+    <summary>How are solvents linked to Parkinson's?</summary>
+    <p>The strongest evidence is for TCE:</p>
+    <ul>
+      <li>Marines and sailors stationed at Camp Lejeune, where TCE and PCE got into the water supply, had a 70% higher risk of Parkinson's
+        than those stationed at Camp Pendleton, whose water was clean
+        (<a href="https://pubmed.ncbi.nlm.nih.gov/37184848/">Goldman et al., JAMA Neurology, 2023</a>).</li>
+      <li>Among older Americans on Medicare, people in areas with the most outdoor TCE had about a 10% higher risk than people in areas with
+        the least, and risk rose with exposure
+        (<a href="https://pubmed.ncbi.nlm.nih.gov/41032742/">Krzyzanowski et al., Neurology, 2025</a>).</li>
+    </ul>
+    <p>These studies show a link, not proof that TCE causes Parkinson's in any one person. The evidence for PCE is thinner, but it's a
+    close chemical relative and the body breaks some of it down into TCE.</p>
+  </details>
 
   <details>
     <summary>What are TCE and PCE?</summary>
@@ -82,21 +113,6 @@
       <li><strong>At work.</strong> People who used these solvents on the job, such as in metal shops or dry cleaners, usually had the most
         exposure.</li>
     </ul>
-  </details>
-
-  <details>
-    <summary>What's the link to Parkinson's?</summary>
-    <p>The strongest evidence is for TCE:</p>
-    <ul>
-      <li>Marines and sailors stationed at Camp Lejeune, where TCE and PCE got into the water supply, had a 70% higher risk of Parkinson's
-        than those stationed at Camp Pendleton, whose water was clean
-        (<a href="https://pubmed.ncbi.nlm.nih.gov/37184848/">Goldman et al., JAMA Neurology, 2023</a>).</li>
-      <li>Among older Americans on Medicare, people in areas with the most outdoor TCE had about a 10% higher risk than people in areas with
-        the least, and risk rose with exposure
-        (<a href="https://pubmed.ncbi.nlm.nih.gov/41032742/">Krzyzanowski et al., Neurology, 2025</a>).</li>
-    </ul>
-    <p>These studies show a link, not proof that TCE causes Parkinson's in any one person. The evidence for PCE is thinner, but it's a
-    close chemical relative and the body breaks some of it down into TCE.</p>
   </details>
 
   <details id="what-to-do">
@@ -136,6 +152,11 @@
         state lists them only as possible.</li>
       <li><strong>Outdoor air and drinking water:</strong> when you search, we also show EPA's estimate of TCE and PCE in your
         area's outdoor air and any public water systems in your county that went over the legal limit.</li>
+      <li><strong>Over time:</strong> dots grow with what the records show over the years. A factory's dot grows with the pounds
+        it reported releasing into the air since 1987, when reporting began; a cleanup case's dot grows with the years it was open.
+        When a factory stops reporting or a case is closed, its dot shrinks, so a spill cleaned up decades ago doesn't look like a
+        plant that ran for generations. Move the year slider to see the map as it was. Many state records give no dates, and
+        those show faded in past years.</li>
       <li><strong>One dot per site:</strong> large sites, such as military bases or long underground plumes, can reach well beyond
         their dot.</li>
       <li><strong>What's missing:</strong> most states don't publish which chemicals were found at each cleanup site, and most
@@ -147,8 +168,8 @@
   <details>
     <summary>For researchers: data and method</summary>
     <ul>
-      <li><strong>Confirmed</strong> (records name TCE or PCE): EPA Toxics Release Inventory basic data files, 2014 onward
-        (facilities reporting either chemical; air releases are stack plus fugitive pounds); EPA SEMS contaminant-of-concern data
+      <li><strong>Confirmed</strong> (records name TCE or PCE): EPA Toxics Release Inventory basic data files, 1987 onward
+        (facilities reporting either chemical; air releases are stack plus fugitive pounds, by year); EPA SEMS contaminant-of-concern data
         for Superfund decision documents (final and deleted NPL and Superfund Alternative Approach sites); NMED
         Superfund Oversight and Voluntary Remediation sites whose contaminant text names either; Georgia EPD Hazardous Site
         Inventory sites whose state site summary names either; Arizona DEQ Voluntary Remediation Program sites whose contaminants
@@ -172,9 +193,13 @@
         ranked for cleanup (addresses geocoded with the US Census Geocoder); Indiana IDEM restricted sites (recorded land-use limits) listing "Chlorinated Compounds," one
         point per site at the center of its restricted area.
         These are never counted as confirmed.</li>
-      <li>Which states and why: <a href="https://github.com/berryscottr/solvent-map/blob/main/docs/state-data-survey.md">state
+      <li>Which states and why: <a href="https://github.com/berryscottr/parkinsons-risk-factors/blob/main/docs/state-data-survey.md">state
         data survey</a>. Closed (faded) means a closed or completed case, a facility no longer reporting, or a site deleted from
-        the Superfund list. Staff names, property owners and contact details are not kept.</li>
+        the Superfund list. Dates: Superfund sites from EPA's NPL status list (proposed, construction complete,
+        deleted); state cases from each record's own open and close dates where it has them (California, Arizona, New Mexico,
+        Nevada, New Jersey, Wisconsin, Vermont). Dot size for a year: factories by the square root of air pounds reported
+        through that year; cases by years open so far; stopped or closed places small; years outside a record faded.
+        Staff names, property owners and contact details are not kept.</li>
       <li>Matching: CAS 79-01-6 (TCE) and 127-18-4 (PCE) where the source has CAS numbers, names and common abbreviations
         otherwise. Look-alikes (1,1,1-trichloroethane, tetrachloroethane) and breakdown products (cis-1,2-DCE, vinyl chloride)
         are excluded.</li>
@@ -190,7 +215,7 @@
         <a href="data/chlorinated_sites.geojson">chlorinated-solvent sites</a>,
         <a href="data/nj_plumes.geojson">New Jersey groundwater areas</a> (GeoJSON), and
         <a href="data/water_by_county.json">water systems by county</a> (JSON). Code, tests and roadmap:
-        <a href="https://github.com/berryscottr/solvent-map">GitHub</a>.</li>
+        <a href="https://github.com/berryscottr/parkinsons-risk-factors">GitHub</a>.</li>
     </ul>
   </details>
 </section>

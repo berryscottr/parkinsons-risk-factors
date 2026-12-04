@@ -128,6 +128,149 @@ function isCurrent(layer, props) {
   return props.open === true || props.open === "true";
 }
 
+// ---- Time: what each record says about when a place was a source ----
+// Arrays come back from map features as JSON strings, so read them either way.
+const arr = (v) => (Array.isArray(v) ? v : v ? JSON.parse(v) : []);
+const yearOrNull = (v) => (v == null || v === "" || v === "null" ? null : Number(v));
+
+// The years a record covers: first and last year it was a known source, as far as the record says.
+// Factories: the years they reported to EPA's Toxics Release Inventory (which began in 1987).
+// Superfund: proposed for the list until deleted from it. State cases: opened until closed.
+// start or end can be null when the record doesn't say.
+function recordYears(layer, p) {
+  if (layer === "tri") {
+    const ys = arr(p.years);
+    return { start: ys.length ? ys[0] : yearOrNull(p.first_year), end: isCurrent(layer, p) ? null : yearOrNull(p.last_year) };
+  }
+  return { start: yearOrNull(p.start), end: isCurrent(layer, p) ? null : yearOrNull(p.end) };
+}
+
+// Where a place stood in a given year:
+//   "active"  - the record shows it as a source that year (reporting releases, or an open case)
+//   "past"    - it had stopped reporting, or its case was closed, by then
+//   "before"  - the year is earlier than its first record (it may already have been there; the record can't say)
+//   "unknown" - the record has no dates that cover that year
+// `latest` is the newest year in the data: in that year, today's open or closed status decides.
+function statusIn(layer, p, year, latest) {
+  const { start, end } = recordYears(layer, p);
+  const now = isCurrent(layer, p);
+  if (year >= latest) return now ? "active" : "past";
+  if (start != null && year < start) return "before";
+  if (end != null && year > end) return "past";
+  if (start != null) return "active";
+  return "unknown";
+}
+
+// Years it had been an active source by `year`, counting the first year; null without a start year.
+function yearsActive(layer, p, year, latest) {
+  const { start, end } = recordYears(layer, p);
+  if (start == null || year < start) return null;
+  const last = Math.min(year, end != null ? end : latest, latest);
+  return Math.max(1, last - start + 1);
+}
+
+// TCE + PCE pounds released to air from `from` through `to` (factories only).
+function airPounds(p, from, to) {
+  const ys = arr(p.years);
+  const lbs = arr(p.air);
+  let total = 0;
+  ys.forEach((y, i) => { if (y >= from && y <= to) total += Number(lbs[i]) || 0; });
+  return total;
+}
+
+// Dot size (pixels at mid zoom) and opacity for a year. Bigger means more: more pounds released so far for factories,
+// more years as an open case for everything else. Closed or stopped places shrink; years without records fade.
+function markFor(layer, p, year, latest) {
+  const status = statusIn(layer, p, year, latest);
+  if (status === "past") return { status, r: 2.5, o: 0.35 };
+  if (status === "before" || status === "unknown") return { status, r: 4, o: 0.4 };
+  if (layer === "tri") {
+    // Dot area tracks pounds released so far (radius grows with the square root), capped so the largest stay readable.
+    const r = Math.min(22, 3 + Math.sqrt(airPounds(p, 0, year)) / 90);
+    return { status, r, o: 0.9 };
+  }
+  const yrs = yearsActive(layer, p, year, latest);
+  const r = yrs == null ? 5 : Math.min(10, 4 + 1.2 * Math.log2(1 + yrs));
+  return { status, r, o: 0.9 };
+}
+
+// Over the years someone lived nearby: "active" if the record shows it active in any of them, else "unknown" if
+// any year isn't covered by the record, else "past" (closed or stopped before they arrived).
+function statusDuring(layer, p, from, to, latest) {
+  let sawUnknown = false;
+  for (let y = from; y <= to; y++) {
+    const s = statusIn(layer, p, y, latest);
+    if (s === "active") return "active";
+    if (s !== "past") sawUnknown = true;
+  }
+  return sawUnknown ? "unknown" : "past";
+}
+
+// One plain sentence on a place's history, from what its record says.
+function historyText(layer, p, latest) {
+  const { start, end } = recordYears(layer, p);
+  if (layer === "tri") {
+    const ys = arr(p.years);
+    const first = ys[0];
+    const last = ys[ys.length - 1];
+    const all = ys.length === last - first + 1;
+    const since = first === 1987 ? "1987 (the first year of reporting)" : String(first);
+    const span = first === last ? `in ${first} only` : all ? `every year from ${since} to ${last}` : `in ${ys.length} years between ${since} and ${last}`;
+    return `Reported to EPA ${span}${isCurrent(layer, p) ? ", and still reporting" : ""}.`;
+  }
+  if (layer === "sf") {
+    if (start == null) return "Not on EPA's Superfund list with dates; cleaned up under a separate agreement with EPA.";
+    const parts = [`Proposed for the Superfund list in ${start}`];
+    if (p.built != null && p.built !== "null") parts.push(`cleanup systems built by ${p.built}`);
+    parts.push(end != null ? `taken off the list in ${end}` : "still on the list");
+    return `${parts.join("; ")}.`;
+  }
+  const open = isCurrent(layer, p);
+  if (start != null && open) return `Case opened in ${start} and still open (${latest - start + 1} years).`;
+  if (start != null && end != null) {
+    return end === start ? `Case opened and closed in ${start}.` : `Case opened in ${start} and closed in ${end}.`;
+  }
+  if (start != null) return `Case opened in ${start}; now closed.`;
+  if (end != null) return `Closed in ${end}. The record doesn't say when the case began.`;
+  return open ? "Still open. The record doesn't say when the case began." : "Closed. The record doesn't give dates.";
+}
+
+// What a place was doing during the years someone lived nearby, in a sentence.
+function duringText(layer, p, from, to, latest) {
+  const s = statusDuring(layer, p, from, to, latest);
+  const { start } = recordYears(layer, p);
+  if (s === "active") {
+    // Name only the years the record covers, not every year someone gave.
+    const on = [];
+    for (let y = from; y <= to; y++) if (statusIn(layer, p, y, latest) === "active") on.push(y);
+    const a = on[0];
+    const b = on[on.length - 1];
+    const span = a === b ? String(a) : `${a} to ${b}`;
+    const earlier = a > from;
+    if (layer === "tri") {
+      const lbs = Math.round(airPounds(p, a, b));
+      const what = lbs > 0 ? `it reported releasing ${new Intl.NumberFormat("en-US").format(lbs)} lb of TCE and PCE into the air`
+        : "it reported using TCE or PCE, with no air release reported";
+      const note = earlier && a === 1987 ? " Reporting began in 1987, so earlier years aren't recorded." : "";
+      return `While you lived here: ${what} (${span}).${note}`;
+    }
+    if (layer === "sf") {
+      return `While you lived here: on EPA's Superfund list (${span}).` +
+        (earlier ? " The contamination was there before it was listed, but the record doesn't say since when." : "");
+    }
+    return `While you lived here: an open cleanup case (${span}).` +
+      (earlier ? ` Contamination found in ${a} may have been there earlier.` : "");
+  }
+  if (s === "past") return "Stopped or closed before you lived here.";
+  if (start != null && start > to) {
+    return layer === "tri"
+      ? `It first reported to EPA in ${start}, after you lived here. Reporting began in 1987, and it may have used ` +
+        "these solvents earlier without reporting."
+      : `Its record starts in ${start}, after you lived here. Contamination found then may have been there earlier.`;
+  }
+  return "The record doesn't say whether it was active while you lived here.";
+}
+
 // State FIPS code -> name, for saying when a state's own records aren't on the map yet.
 const FIPS_STATES = {
   "01": "Alabama", "02": "Alaska", "04": "Arizona", "05": "Arkansas", "06": "California", "08": "Colorado", "09": "Connecticut",
@@ -212,5 +355,6 @@ const STATE_KIND = {
 
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
-    countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent };
+    countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
+    recordYears, statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText };
 }

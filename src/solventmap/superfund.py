@@ -7,11 +7,18 @@ Covers final and deleted NPL sites and Superfund Alternative Approach sites only
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import pandas as pd
 
 from . import chemicals
+
+# EPA's NPL list with its milestone dates (proposed, final, construction complete, deleted).
+NPL_STATUS_URL = ("https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/"
+                  "Superfund_National_Priorities_List_(NPL)_Sites_with_Status_Information/FeatureServer/0")
+NPL_FIELDS = "Site_EPA_ID,Status,Proposed_Date,Listing_Date,Construction_Completion_Date,Deletion_Date"
 
 # Media where a solvent can reach people through water or indoor air.
 VAPOR_MEDIA = {"Soil Gas", "Air", "Indoor Air", "Buildings/Structures", "Landfill Gas"}
@@ -38,8 +45,27 @@ def read(path: Path | str) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-def sites(rows: pd.DataFrame) -> pd.DataFrame:
-    """One row per site: which solvents, in which media, and NPL status."""
+def _mdy_year(s) -> int | None:
+    m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", s or "")
+    return int(m.group(3)) if m else None
+
+
+def read_npl_dates(path: Path | str) -> dict[str, dict]:
+    """EPA ID -> the year the site was proposed for the NPL (else listed), construction completed, and deleted."""
+    out = {}
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p = f["properties"]
+        out[p["Site_EPA_ID"]] = {
+            "start": _mdy_year(p.get("Proposed_Date")) or _mdy_year(p.get("Listing_Date")),
+            "built": _mdy_year(p.get("Construction_Completion_Date")),
+            "end": _mdy_year(p.get("Deletion_Date")),
+        }
+    return out
+
+
+def sites(rows: pd.DataFrame, dates: dict[str, dict] | None = None) -> pd.DataFrame:
+    """One row per site: which solvents, in which media, NPL status, and NPL milestone years."""
+    dates = dates or {}
     out = []
     for epa_id, g in rows.groupby("EPA ID", sort=True):
         first = g.iloc[0]
@@ -60,6 +86,7 @@ def sites(rows: pd.DataFrame) -> pd.DataFrame:
                 "groundwater": "Groundwater" in media,
                 "vapor": bool(VAPOR_MEDIA & set(media)),
                 "latest_decision_fy": int(g["fy"].max()) if g["fy"].notna().any() else None,
+                **dates.get(epa_id, {"start": None, "built": None, "end": None}),
             }
         )
     return pd.DataFrame(out)
