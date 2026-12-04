@@ -13,8 +13,8 @@ because we can't say the solvents are there.
 |---|---|---|---|
 | California | State Water Board GeoTracker sites (data.ca.gov) | 3,649 | Live |
 | New Jersey | DEP Immediate Environmental Concern cases; Classification Exception Area polygons | 151 + 1,388 areas | Live |
-| New York | DEC Environmental Remediation Sites, data.ny.gov `c6ci-rzpg` (`contaminants` column, one row per contaminant; lat/lon) | 1,398 name TCE or PCE (of 6,089) | **Next** |
-| New Mexico | NMED Superfund Oversight (`CONTAMINANTS_OF_CONCERN`) and Voluntary Remediation (`CONTAMINATION_TYPE`) layers | about 95 TCE/PCE/chlorinated-solvent matches | Small; add with NY |
+| New York | DEC Environmental Remediation Sites, data.ny.gov `c6ci-rzpg` (`contaminants` column, one row per contaminant; lat/lon) | 1,392 with coordinates (of 6,089) | Live |
+| New Mexico | NMED Superfund Oversight (`CONTAMINANTS_OF_CONCERN`) and Voluntary Remediation (`CONTAMINATION_TYPE`) layers | 52 name TCE or PCE (more say only "chlorinated solvents") | Live |
 
 ## Tier 2: state dry-cleaner cleanup programs (contamination confirmed; the solvent is usually PCE)
 
@@ -23,7 +23,7 @@ These list sites where the state confirmed dry-cleaning solvent contamination, l
 | State | Source | Sites | Status |
 |---|---|---|---|
 | North Carolina | DEQ Dry-Cleaning Solvent Cleanup Act sites | 548 | Live |
-| Florida | DEP Drycleaning Solvent Program Cleanup Sites (ArcGIS, status open/closed/on hold) | 1,289 | **Next** |
+| Florida | DEP Drycleaning Solvent Program Cleanup Sites (ArcGIS, status open/closed/on hold) | 1,289 | Live |
 | Wisconsin | DNR Dry Cleaner Environmental Response Fund layer | 228 | Check what the records cover |
 | Texas, Tennessee, South Carolina | State dry-cleaner programs | ? | PDF lists only; would need parsing |
 
@@ -64,9 +64,7 @@ Wyoming, DC and the territories.
 
 ## Order of work
 
-1. New York (largest single gain), New Mexico.
-2. Florida dry cleaners (same shape as North Carolina).
-3. Decide on tier 3 wording, then Michigan and Vermont.
-4. Massachusetts chemicals table; Georgia and Arizona PDFs.
-5. Finish the unchecked states.
-6. In search, say when a state's records aren't included, so an empty result isn't read as "nothing here."
+1. Done: New York, New Mexico, Florida dry cleaners; search says when a state's records aren't included.
+2. Decide on tier 3 wording, then Michigan and Vermont.
+3. Massachusetts chemicals table; Georgia and Arizona PDFs.
+4. Finish the unchecked states.

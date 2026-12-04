@@ -7,6 +7,11 @@ Pilot states:
   extent of contaminated groundwater), and Immediate Environmental Concern cases whose description names
   TCE or PCE (vapor intrusion or a contaminated private well).
 - North Carolina: DEQ Dry-Cleaning Solvent Cleanup Act sites confirmed contaminated.
+- New York: DEC Environmental Remediation Sites (data.ny.gov), sites that list TCE or PCE among contaminants.
+- New Mexico: NMED Superfund Oversight and Voluntary Remediation sites whose contaminants name TCE or PCE.
+- Florida: DEP Drycleaning Solvent Cleanup Program sites (all have confirmed contamination).
+
+See docs/state-data-survey.md for why these states and not others.
 
 Only site-level facts are kept. Caseworker, project manager names, emails and phone numbers are dropped.
 """
@@ -17,6 +22,7 @@ import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pandas as pd
 
@@ -25,6 +31,12 @@ from . import chemicals
 CA_PACKAGE = "https://data.ca.gov/api/3/action/package_show?id=ground-water-water-quality-regulatory-information"
 NJ_CEA_URL = "https://mapsdep.nj.gov/arcgis/rest/services/Features/Environmental_mon_gw/MapServer/11"
 NJ_IEC_URL = "https://mapsdep.nj.gov/arcgis/rest/services/Features/Environmental_NJEMS/MapServer/20"
+NY_URL = "https://data.ny.gov/resource/c6ci-rzpg.csv"
+NY_CONTAMINANTS = ("trichloroethene (TCE)", "tetrachloroethene (PCE)", "tetrachloroethene", "trichloroethene",
+                   "perchloroethene")
+NM_SCP_URL = "https://mercator.env.nm.gov/server/rest/services/gwqb/scp/FeatureServer/0"
+NM_VRP_URL = "https://mercator.env.nm.gov/server/rest/services/gwqb/voluntary_remediation_program/FeatureServer/0"
+FL_DSCP_URL = "https://ca.dep.state.fl.us/arcgis/rest/services/OpenData/DWM_STCM/MapServer/4"
 NC_DSCA_URL = ("https://services2.arcgis.com/kCu40SDxsCGcuUWO/arcgis/rest/services/"
                "DryCleaning_Remediation_Program/FeatureServer/0")
 
@@ -32,6 +44,9 @@ LINKS = {
     "CA": "https://geotracker.waterboards.ca.gov/profile_report?global_id={id}",
     "NJ": "https://www.nj.gov/dep/srp/kcsnj/",
     "NC": "https://www.deq.nc.gov/about/divisions/waste-management/superfund-section/dry-cleaning-solvent-cleanup-act-program",
+    "NY": "https://appfactory.dec.ny.gov/DERExternalSearch/",
+    "NM": "https://www.env.nm.gov/gwqb/",
+    "FL": "https://floridadep.gov/waste/waste-cleanup/content/drycleaning-solvent-cleanup-program",
 }
 
 _TCE = re.compile(r"\bTCE\b|TRICHLOROETH(YLENE|ENE)", re.I)
@@ -83,6 +98,20 @@ def fetch(raw: Path, force: bool, download) -> None:
                           "RECEPTOR_STATUS,IDENTIFICATION_DATE"}),
         (NC_DSCA_URL, raw / "nc" / "dsca.geojson", {
             "out_fields": "LocType,Site_ID,Site_Name,Shop_Ctr,Site_Addr,Site_Cnty,Status"}),
+    ]
+    dest = raw / "ny" / "remediation_tce_pce.csv"
+    if force or not dest.exists():
+        print("New York remediation sites ...", flush=True)
+        where = "contaminants in (" + ",".join(f'"{c}"' for c in NY_CONTAMINANTS) + ")"
+        query = urlencode({"$select": "program_number,program_type,program_facility_name,siteclass,locality,county,"
+                                      "latitude,longitude,contaminants", "$where": where, "$limit": 100000})
+        download(f"{NY_URL}?{query}", dest)
+    layers += [
+        (NM_SCP_URL, raw / "nm" / "scp.geojson", {
+            "out_fields": "NAME,CITY,COUNTY,CONTAMINANTS_OF_CONCERN,MEDIA_IMPACTED,REGULATORY_STATUS"}),
+        (NM_VRP_URL, raw / "nm" / "vrp.geojson", {
+            "out_fields": "VRP_ID_NUM,SITE_NAME,CITY_TOWN_COUNTY,CONTAMINATION_TYPE,STATUS"}),
+        (FL_DSCP_URL, raw / "fl" / "dscp.geojson", {"out_fields": "ERIC_ID,NAME,CITY,COUNTY,STATUS,DOCUMENTS"}),
     ]
     for url, dest, kw in layers:
         if force or not dest.exists():
@@ -200,6 +229,119 @@ def read_nc(path: Path | str) -> list[dict]:
     return out
 
 
+# ---- New York ----
+
+NY_PROGRAMS = {"HW": "State Superfund Program", "BCP": "Brownfield Cleanup Program", "VCP": "Voluntary Cleanup Program",
+               "ERP": "Environmental Restoration Program", "RCRA": "Hazardous Waste Management Program"}
+# From the dataset's own data dictionary (data.ny.gov c6ci-rzpg, column siteclass).
+NY_CLASSES = {
+    "02": ("Significant threat to health or the environment", True),
+    "03": ("Not a significant threat at present", True),
+    "04": ("Closed; needs continued site management", False),
+    "05": ("No further action required", False),
+    "A": ("Active", True),
+    "C": ("Completed", False),
+    "P": ("Possible contamination; under early investigation", True),
+    "PR": ("Under hazardous waste (RCRA) requirements", True),
+    "N": ("No further action", False),
+}
+
+
+def read_ny(path: Path | str) -> list[dict]:
+    """One record per site: the source has a row per contaminant, unit and control."""
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    out = []
+    for site, g in df.groupby("program_number", sort=True):
+        lat = pd.to_numeric(g["latitude"], errors="coerce").dropna()
+        lon = pd.to_numeric(g["longitude"], errors="coerce").dropna()
+        if lat.empty or lon.empty:
+            continue
+        chems = sorted({c for text in g["contaminants"] for c in chems_in_text(text)})
+        if not chems:
+            continue
+        r = g.iloc[0]
+        status, is_open = NY_CLASSES.get(r.siteclass, (r.siteclass or "Unknown", True))
+        program = NY_PROGRAMS.get(r.program_type, r.program_type)
+        out.append({
+            "id": site, "state": "NY", "kind": "cleanup", "lat": float(lat.iloc[0]), "lon": float(lon.iloc[0]),
+            "name": _title(r.program_facility_name),
+            "city": re.sub(r"\s*\((V|C|T|CITY|TOWN|VILLAGE)\)$", "", _title(r.locality), flags=re.I),  # "Endicott (V)"
+            "chems": chems, "status": status, "open": is_open,
+            "indoor_air": False, "vapor": False, "drinking_water": False,
+            "detail": f"{program}, site {site}", "url": LINKS["NY"],
+        })
+    return out
+
+
+# ---- New Mexico ----
+
+_CCOC = ("Conditional certificate of completion", False)
+NM_VRP_STATUS = {"activ": ("Active", True), "appli": ("Application received", True), "condi": _CCOC, "ccoc": _CCOC,
+                 "close": ("Closed", False), "termi": ("Terminated", False)}
+
+
+def read_nm(scp_path: Path | str, vrp_path: Path | str) -> list[dict]:
+    """Sites whose contaminant text names TCE or PCE. 'Chlorinated solvents' alone is not enough."""
+    out = []
+    for f in json.loads(Path(scp_path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        chems = chems_in_text(p.get("CONTAMINANTS_OF_CONCERN"))
+        if not chems or not g:
+            continue
+        media = (p.get("MEDIA_IMPACTED") or "").lower()
+        out.append({
+            "id": f"NMSCP-{len(out)}", "state": "NM", "kind": "cleanup",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("NAME")), "city": _title(p.get("CITY")),
+            "chems": chems, "status": "Active (state Superfund oversight)", "open": True,
+            "indoor_air": "indoor" in media, "vapor": "vapor" in media or "indoor" in media, "drinking_water": False,
+            "detail": "Superfund Oversight Program", "url": LINKS["NM"],
+        })
+    for f in json.loads(Path(vrp_path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        chems = chems_in_text(p.get("CONTAMINATION_TYPE"))
+        if not chems or not g:
+            continue
+        raw_status = (p.get("STATUS") or "").strip()
+        status, is_open = NM_VRP_STATUS.get(raw_status.lower()[:5], (raw_status or "Unknown", True))
+        text = (p.get("CONTAMINATION_TYPE") or "").lower()
+        out.append({
+            "id": f"NMVRP-{p.get('VRP_ID_NUM')}", "state": "NM", "kind": "cleanup",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("SITE_NAME")), "city": _title((p.get("CITY_TOWN_COUNTY") or "").split(",")[0]),
+            "chems": chems, "status": status, "open": is_open,
+            "indoor_air": "indoor" in text, "vapor": "vapor" in text, "drinking_water": False,
+            "detail": "Voluntary Remediation Program", "url": LINKS["NM"],
+        })
+    return out
+
+
+# ---- Florida ----
+
+FL_STATUS = {"OPEN": ("Open", True), "CLOSED": ("Closed", False), "ONHOLD": ("On hold", True)}
+
+
+def read_fl(path: Path | str) -> list[dict]:
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p, g = f["properties"], f["geometry"]
+        if not g:
+            continue
+        status, is_open = FL_STATUS.get(p.get("STATUS") or "", (p.get("STATUS") or "Unknown", True))
+        docs = p.get("DOCUMENTS") or ""
+        out.append({
+            "id": p.get("ERIC_ID"), "state": "FL", "kind": "dry_cleaner",
+            "lon": g["coordinates"][0], "lat": g["coordinates"][1],
+            "name": _title(p.get("NAME")), "city": _title(p.get("CITY")),
+            "chems": [chemicals.PCE], "chems_note": "dry-cleaning solvent, usually PCE",
+            "status": status, "open": is_open,
+            "indoor_air": False, "vapor": False, "drinking_water": False,
+            "detail": "Dry cleaner contamination",
+            "url": docs if docs.startswith("https://prodenv.dep.state.fl.us/") else LINKS["FL"],
+        })
+    return out
+
+
 def build(raw: Path, out: Path) -> dict:
     """Write state_sites.geojson (points) and nj_plumes.geojson (polygons)."""
     from . import geo
@@ -207,8 +349,12 @@ def build(raw: Path, out: Path) -> dict:
     ca = read_ca(raw / "ca" / "geotracker_sites.csv")
     nj = read_nj_iec(raw / "nj" / "iec.geojson")
     nc = read_nc(raw / "nc" / "dsca.geojson")
-    n_points = geo.write(pd.DataFrame(ca + nj + nc), out / "state_sites.geojson")
+    ny = read_ny(raw / "ny" / "remediation_tce_pce.csv")
+    nm = read_nm(raw / "nm" / "scp.geojson", raw / "nm" / "vrp.geojson")
+    fl = read_fl(raw / "fl" / "dscp.geojson")
+    by_state = {"CA": ca, "FL": fl, "NC": nc, "NJ": nj, "NM": nm, "NY": ny}
+    n_points = geo.write(pd.DataFrame([r for rows in by_state.values() for r in rows]), out / "state_sites.geojson")
     plumes = read_nj_cea(raw / "nj" / "cea_tce_pce.geojson")
     (out / "nj_plumes.geojson").write_text(json.dumps(plumes, separators=(",", ":")), encoding="utf-8")
-    return {"state_sites": n_points, "state_sites_by_state": {"CA": len(ca), "NJ": len(nj), "NC": len(nc)},
+    return {"state_sites": n_points, "state_sites_by_state": {k: len(v) for k, v in by_state.items()},
             "nj_plumes": len(plumes["features"])}

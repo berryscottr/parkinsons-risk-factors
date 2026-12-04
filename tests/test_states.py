@@ -86,3 +86,51 @@ def test_read_nc_contaminated_only_and_no_staff_contacts(tmp_path):
     assert a["city"] == "Graham" and a["status"] == "No further action needed" and not a["open"]
     assert b["status"] == "Being assessed" and b["open"] and b["chems"] == ["PCE"]
     assert "A Person" not in json.dumps([a, b])
+
+
+def test_read_ny_one_record_per_site(tmp_path):
+    p = tmp_path / "ny.csv"
+    head = ("program_number,program_type,program_facility_name,siteclass,locality,county,latitude,longitude,"
+            "contaminants\n")
+    p.write_text(head + "\n".join([
+        "130006,HW,SHORE REALTY CORP,04,Glenwood Landing,Nassau,40.8227,-73.6465,tetrachloroethene (PCE)",
+        "130006,HW,SHORE REALTY CORP,04,Glenwood Landing,Nassau,40.8227,-73.6465,trichloroethene (TCE)",
+        "130006,HW,SHORE REALTY CORP,04,Glenwood Landing,Nassau,40.8227,-73.6465,tetrachloroethene (PCE)",
+        "C1,BCP,Main St,A,Endicott (V),Broome,42.9,-78.8,trichloroethene (TCE)",
+        "C2,BCP,No Coordinates,A,Yonkers,Westchester,,,trichloroethene (TCE)",
+    ]) + "\n", encoding="utf-8")
+    a, b = states.read_ny(p)
+    assert a["id"] == "130006" and a["chems"] == ["PCE", "TCE"] and a["name"] == "Shore Realty Corp"
+    assert a["status"] == "Closed; needs continued site management" and not a["open"]
+    assert a["detail"] == "State Superfund Program, site 130006"
+    assert b["id"] == "C1" and b["open"] and b["status"] == "Active" and b["city"] == "Endicott"
+
+
+def test_read_nm_needs_tce_or_pce_named(tmp_path):
+    scp = _gj(tmp_path, "scp.geojson", [
+        _pt({"NAME": "Main St Cleaners", "CITY": "Roswell", "CONTAMINANTS_OF_CONCERN": "PCE/TCE",
+             "MEDIA_IMPACTED": "groundwater, soil vapor"}),
+        _pt({"NAME": "Old Plant", "CITY": "Hobbs", "CONTAMINANTS_OF_CONCERN": "chlorinated solvents"}),
+    ])
+    vrp = _gj(tmp_path, "vrp.geojson", [
+        _pt({"VRP_ID_NUM": 7, "SITE_NAME": "Mall", "CITY_TOWN_COUNTY": "Albuquerque, Bernalillo",
+             "CONTAMINATION_TYPE": "PCE and daughter products", "STATUS": "Closed"}),
+        _pt({"VRP_ID_NUM": 8, "SITE_NAME": "Range", "CONTAMINATION_TYPE": "Lead - firing range.", "STATUS": "Active"}),
+    ])
+    a, b = states.read_nm(scp, vrp)
+    assert a["chems"] == ["PCE", "TCE"] and a["open"] and a["vapor"]
+    assert b["id"] == "NMVRP-7" and b["city"] == "Albuquerque" and b["status"] == "Closed" and not b["open"]
+
+
+def test_read_fl_dry_cleaners_drop_staff(tmp_path):
+    p = _gj(tmp_path, "fl.geojson", [
+        _pt({"ERIC_ID": "ERIC_1", "NAME": "DRY CLEAN USA", "CITY": "Coral Springs", "STATUS": "ONHOLD",
+             "MANAGER": "A Person",
+             "DOCUMENTS": "https://prodenv.dep.state.fl.us/DepNexus/public/electronic-documents/ERIC_1/gis-facility!search"}),
+        _pt({"ERIC_ID": "ERIC_2", "NAME": "Spot", "CITY": "Tampa", "STATUS": "CLOSED",
+             "DOCUMENTS": "javascript:alert(1)"}),
+    ])
+    a, b = states.read_fl(p)
+    assert a["status"] == "On hold" and a["open"] and a["url"].endswith("ERIC_1/gis-facility!search")
+    assert b["status"] == "Closed" and not b["open"] and b["url"] == states.LINKS["FL"]  # only DEP links pass through
+    assert "A Person" not in json.dumps([a, b])

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, stateCoverage } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -97,4 +97,12 @@ test("areasAt returns the plumes over a point (lat, lon order)", () => {
   ] };
   assert.deepEqual(areasAt(fc, 40.95, -74.05).map((p) => p.id), ["A"]);
   assert.deepEqual(areasAt(fc, 40.95, -73.9), []);
+});
+
+test("stateCoverage says whether a state's own records are on the map", () => {
+  assert.deepEqual(stateCoverage("36061"), { name: "New York", covered: true });
+  assert.deepEqual(stateCoverage("42017"), { name: "Pennsylvania", covered: false });
+  assert.deepEqual(stateCoverage("11001"), { name: "the District of Columbia", covered: false });
+  assert.equal(stateCoverage(null), null);
+  assert.equal(stateCoverage("99001"), null);
 });
