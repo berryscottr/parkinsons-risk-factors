@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io; worker-src blob:; child-src blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="Parkinson's Risk Factor Map: check any US address, where you live now or lived in the past, for TCE and PCE, two solvents linked to Parkinson's disease. Free, from EPA and state records, with plain next steps.">
 <title>Parkinson's Risk Factor Map: solvents near where you live and lived</title>
+<script src="theme.js?v=__BUILD__"></script>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css?v=__BUILD__">
 </head>
@@ -13,6 +14,12 @@
 <a class="skip" href="#start-here">Skip to "Start here"</a>
 <main>
 <header>
+  <fieldset class="theme">
+    <legend class="visually-hidden">Color theme</legend>
+    <label><input type="radio" name="theme" value="auto" checked> Auto</label>
+    <label><input type="radio" name="theme" value="light"> Light</label>
+    <label><input type="radio" name="theme" value="dark"> Dark</label>
+  </fieldset>
   <h1>Parkinson's Risk Factor Map</h1>
   <p class="lede">Two industrial solvents, TCE and PCE, are linked to a higher risk of Parkinson's disease. Search where you live
   now, or anywhere you've lived, to see which places nearby records connect to them, for how long, and what you can do.
