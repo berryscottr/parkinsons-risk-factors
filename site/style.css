@@ -9,6 +9,7 @@
   --on-accent: #ffffff;
   --series-1: #257de0; /* TRI facilities */
   --series-2: #f47230; /* Superfund sites */
+  --series-3: #00b894; /* State records */
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root {
@@ -22,6 +23,7 @@
     --on-accent: #0b1a2e;
     --series-1: #338ced;
     --series-2: #e76624;
+    --series-3: #00a888;
   }
 }
 
@@ -93,6 +95,7 @@ h2 { font-size: 1.25rem; margin: 28px 0 8px; }
 .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .s1 { background: var(--series-1); }
 .s2 { background: var(--series-2); }
+.s3 { background: var(--series-3); }
 .ring-note { color: var(--text-secondary); }
 .meta { color: var(--text-secondary); font-size: 0.85rem; margin: 6px 2px 0; }
 

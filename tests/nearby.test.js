@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -76,4 +76,25 @@ test("countyLabel names counties the way locals do", () => {
   assert.strictEqual(countyLabel("51087", "Henrico"), "Henrico County");
   assert.strictEqual(countyLabel("30031", ""), "this county");
   assert.strictEqual(countyLabel("11001", "District of Columbia"), "District of Columbia");
+});
+
+test("inPolygon respects holes and multipolygons", () => {
+  const square = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+  const hole = [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]];
+  const poly = { type: "Polygon", coordinates: [square, hole] };
+  assert.equal(inPolygon(poly, 2, 2), true);
+  assert.equal(inPolygon(poly, 5, 5), false); // in the hole
+  assert.equal(inPolygon(poly, 11, 5), false);
+  const multi = { type: "MultiPolygon", coordinates: [[square], [[[20, 20], [30, 20], [30, 30], [20, 20]]]] };
+  assert.equal(inPolygon(multi, 28, 22), true);
+});
+
+test("areasAt returns the plumes over a point (lat, lon order)", () => {
+  const fc = { features: [
+    { geometry: { type: "Polygon", coordinates: [[[-74.1, 40.9], [-74.0, 40.9], [-74.0, 41.0], [-74.1, 41.0], [-74.1, 40.9]]] },
+      properties: { id: "A" } },
+    { geometry: null, properties: { id: "B" } },
+  ] };
+  assert.deepEqual(areasAt(fc, 40.95, -74.05).map((p) => p.id), ["A"]);
+  assert.deepEqual(areasAt(fc, 40.95, -73.9), []);
 });
