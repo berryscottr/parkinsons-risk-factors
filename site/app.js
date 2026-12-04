@@ -1,15 +1,13 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, statusDuring, historyText, duringText,
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, resolveTheme, statusDuring, historyText, duringText,
   CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
-const css = getComputedStyle(document.body);
-const C2 = css.getPropertyValue("--series-2").trim();
-const C3 = css.getPropertyValue("--series-3").trim();
-// Page colors follow the device's light or dark setting (style.css); read them fresh when it changes.
-const surface = () => getComputedStyle(document.body).getPropertyValue("--surface-1").trim();
+// Page colors live in style.css and change with the theme, so read them fresh whenever they're needed.
+const cssVar = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+const surface = () => cssVar("--surface-1");
 // Two kinds of marks, one color: confirmed is a filled dot, likely is a ring. Source details live in the popups.
-const CONFIRMED = C2;
-const LIKELY = C2;
+const siteColor = () => cssVar("--series-2");
+const plumeColor = () => cssVar("--series-3");
 const LABEL = { confirmed: "Confirmed TCE/PCE", likely: "Likely TCE/PCE" };
 const SHOW_FIRST = 12;
 const FIRST_YEAR = 1970; // the slider's left end; records before the 1980s are rare
@@ -18,17 +16,20 @@ let mapYear = null; // the year the map shows; null until the data loads
 const STATUS_WORDS = { active: "active", past: "stopped or closed by then", before: "not yet in the records",
   unknown: "not covered by the records" };
 
+// Theme: Auto follows the device; Light or Dark is the visitor's pick (theme.js applies a saved pick before paint).
 const SCHEME = window.matchMedia("(prefers-color-scheme: dark)");
-const ink = () => (SCHEME.matches ? "#efefef" : "#191919");
-const basemap = () => `https://tiles.openfreemap.org/styles/${SCHEME.matches ? "dark" : "positron"}`;
+const themeChoice = () => document.documentElement.dataset.theme || "auto";
+const isDark = () => resolveTheme(themeChoice(), SCHEME.matches) === "dark";
+const ink = () => cssVar("--text-primary");
+const basemap = () => `https://tiles.openfreemap.org/styles/${isDark() ? "dark" : "positron"}`;
 // One orange ramp for the glow: denser records read darker on a light map and brighter on a dark one.
 const heatColor = () => ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(244,114,48,0)",
-  ...(SCHEME.matches
+  ...(isDark()
     ? [0.08, "rgba(110,44,11,0.55)", 0.25, "rgba(179,77,23,0.75)", 0.5, "rgba(243,149,79,0.85)", 0.75, "rgba(251,196,155,0.9)", 1, "rgba(253,227,207,0.95)"]
     : [0.08, "rgba(253,227,207,0.55)", 0.25, "rgba(251,196,155,0.75)", 0.5, "rgba(243,149,79,0.85)", 0.75, "rgba(209,96,36,0.9)", 1, "rgba(110,44,11,0.95)"])];
 // Cluster wash: flat gray wherever cluster tracts are, nothing elsewhere.
 const lisaColor = () => ["step", ["heatmap-density"], "rgba(0,0,0,0)", 0.06,
-  SCHEME.matches ? "rgba(239,239,239,0.13)" : "rgba(25,25,25,0.16)"];
+  isDark() ? "rgba(239,239,239,0.13)" : "rgba(25,25,25,0.16)"];
 // Zoomed out, dots blend into a glow (a weighted heatmap); zoomed in, they separate into individual places.
 const BLEND_FROM = 6.5; // dots start to appear
 const BLEND_TO = 8.5; // the glow is gone
@@ -46,6 +47,20 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-ri
 
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const $ = (id) => document.getElementById(id);
+
+// Theme switch. Changing it (or the device setting, under Auto) restyles the page at once and the map once it's up.
+let onThemeChange = () => {};
+for (const input of document.querySelectorAll('input[name="theme"]')) {
+  input.checked = input.value === themeChoice();
+  input.addEventListener("change", () => {
+    const t = input.value;
+    if (t === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    try { if (t === "auto") localStorage.removeItem("theme"); else localStorage.setItem("theme", t); } catch (e) { /* not saved */ }
+    onThemeChange();
+  });
+}
+SCHEME.addEventListener("change", () => onThemeChange());
 
 // All data-driven text goes in with textContent, never innerHTML.
 function el(tag, text, cls) {
@@ -347,7 +362,11 @@ function concernCard(r, span, lisa) {
   c.append(h);
   const meter = el("div", null, "meter");
   meter.setAttribute("aria-hidden", "true");
-  LEVELS.forEach((l) => meter.append(el("span", LEVEL_NAME(l), `level-${l}${l === level ? " on" : ""}`)));
+  for (const l of LEVELS) {
+    const step = el("span", null, `step${l === level ? " on" : ""}`);
+    step.append(el("i", null, `seg level-${l}`), document.createTextNode(LEVEL_NAME(l)));
+    meter.append(step);
+  }
   c.append(meter);
   const shown = Math.min(score, 99); // "more than where 100% of Americans live" can't be true
   c.append(el("p", score === 0 ? "Score 0 of 100: nothing on the record adds to it."
@@ -646,8 +665,8 @@ map.on("load", async () => {
 
   // New Jersey groundwater plumes: drawn faintly under the points, fetched once the map is up.
   map.addSource("plumes", { type: "geojson", data: "data/nj_plumes.geojson" });
-  map.addLayer({ id: "plumes", type: "fill", source: "plumes", minzoom: 7, paint: { "fill-color": C3, "fill-opacity": 0.18 } });
-  map.addLayer({ id: "plumes-line", type: "line", source: "plumes", minzoom: 7, paint: { "line-color": C3, "line-width": 1 } });
+  map.addLayer({ id: "plumes", type: "fill", source: "plumes", minzoom: 7, paint: { "fill-color": plumeColor(), "fill-opacity": 0.18 } });
+  map.addLayer({ id: "plumes-line", type: "line", source: "plumes", minzoom: 7, paint: { "line-color": plumeColor(), "line-width": 1 } });
 
   // Each feature's id is its index, so a click finds the full record (arrays and all) in `data`.
   for (const [id, fc] of Object.entries({ chl, st, sf, tri })) map.addSource(id, { type: "geojson", data: fc, generateId: true });
@@ -662,10 +681,10 @@ map.on("load", async () => {
       id: layer, type: "circle", source: layer, minzoom: BLEND_FROM, // hidden dots shouldn't catch clicks
       paint: {
         "circle-radius": size,
-        "circle-color": ["case", likely, surface(), CONFIRMED],
+        "circle-color": ["case", likely, surface(), siteColor()],
         // Dots fade in as the glow fades out.
         "circle-opacity": ["interpolate", ["linear"], ["zoom"], BLEND_FROM, 0, BLEND_TO, ["case", likely, 0, fade(layer)]],
-        "circle-stroke-color": ["case", likely, LIKELY, surface()],
+        "circle-stroke-color": ["case", likely, siteColor(), surface()],
         "circle-stroke-width": ["case", likely, 2, 1],
         "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], BLEND_FROM, 0, BLEND_TO, fade(layer)],
       },
@@ -684,11 +703,13 @@ map.on("load", async () => {
       "radius-line": { "line-color": ink() },
       heat: { "heatmap-color": heatColor() },
       lisa: { "heatmap-color": lisaColor() },
+      plumes: { "fill-color": plumeColor() },
+      "plumes-line": { "line-color": plumeColor() },
     };
     for (const layer of POINT_LAYERS) {
       paint[layer] = {
-        "circle-color": ["case", isLikely[layer], surface(), CONFIRMED],
-        "circle-stroke-color": ["case", isLikely[layer], LIKELY, surface()],
+        "circle-color": ["case", isLikely[layer], surface(), siteColor()],
+        "circle-stroke-color": ["case", isLikely[layer], siteColor(), surface()],
       };
     }
     map.setStyle(basemap(), {
@@ -702,8 +723,8 @@ map.on("load", async () => {
       },
     });
   }
-  SCHEME.addEventListener("change", matchScheme);
-  matchScheme(); // in case the setting changed while the map was loading
+  onThemeChange = matchScheme;
+  matchScheme(); // in case the theme changed while the map was loading
 
   function applyFilters() {
     const show = { confirmed: $("show-confirmed").checked, likely: $("show-likely").checked };

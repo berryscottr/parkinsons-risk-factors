@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, statusDuring, historyText, duringText,
+  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, statusDuring, historyText, duringText,
   airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
@@ -317,4 +317,12 @@ test("lisaKind: looks a tract up in the LISA results", () => {
   assert.strictEqual(lisaKind(lisa, "06037101110"), "outlier");
   assert.strictEqual(lisaKind(lisa, "36061000100"), null);
   assert.strictEqual(lisaKind(null, "17031010100"), null);
+});
+
+test("resolveTheme: a picked theme wins; Auto follows the device", () => {
+  assert.strictEqual(resolveTheme("light", true), "light");
+  assert.strictEqual(resolveTheme("dark", false), "dark");
+  assert.strictEqual(resolveTheme("auto", true), "dark");
+  assert.strictEqual(resolveTheme("auto", false), "light");
+  assert.strictEqual(resolveTheme(undefined, false), "light");
 });

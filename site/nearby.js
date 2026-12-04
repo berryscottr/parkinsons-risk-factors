@@ -214,6 +214,12 @@ function lisaKind(lisa, geoid) {
   return lisa._index.get(geoid) || null;
 }
 
+// Light or dark for a theme choice ("auto", "light" or "dark") and the device's setting.
+function resolveTheme(choice, systemDark) {
+  if (choice === "light" || choice === "dark") return choice;
+  return systemDark ? "dark" : "light";
+}
+
 // Over the years someone lived nearby: "active" if the record shows it active in any of them, else "unknown" if
 // any year isn't covered by the record, else "past" (closed or stopped before they arrived).
 function statusDuring(layer, p, from, to, latest) {
@@ -478,6 +484,6 @@ const STATE_KIND = {
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, statusDuring, historyText, duringText,
+    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, statusDuring, historyText, duringText,
     CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };
 }
