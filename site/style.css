@@ -118,3 +118,11 @@ footer { margin-top: 28px; }
 .maplibregl-popup-content a { color: #1f5fae; }
 .maplibregl-popup-close-button { font-size: 20px; width: 32px; height: 32px; }
 .you-are-here { width: 18px; height: 18px; border-radius: 50%; background: #191919; border: 3px solid #fff; box-shadow: 0 0 0 2px #191919; }
+
+/* "Your area" cards */
+.area { display: grid; gap: 10px; margin: 0 0 6px; }
+@media (min-width: 720px) { .area { grid-template-columns: 1fr 1fr; } }
+.area-card h3 { font-size: 1.02rem; margin-bottom: 6px; }
+.systems { padding-left: 18px; margin: 6px 0; }
+.systems li { margin: 4px 0; }
+.places-title { font-size: 1.02rem; margin: 14px 0 6px; }

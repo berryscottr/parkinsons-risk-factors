@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
@@ -94,6 +94,91 @@ function card(item) {
   return li;
 }
 
+
+// ---- "Your area": modelled outdoor air and drinking water, loaded only when someone searches ----
+const cellCache = new Map();
+let cellIndex = null;
+async function loadCell(key) {
+  cellIndex = cellIndex || fetch("data/air/index.json").then((r) => r.json()).then((keys) => new Set(keys));
+  if (!(await cellIndex).has(key)) return [];
+  if (!cellCache.has(key)) {
+    cellCache.set(key, fetch(`data/air/${key}.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []));
+  }
+  return cellCache.get(key);
+}
+let waterPromise = null;
+function loadWater() {
+  waterPromise = waterPromise || fetch("data/water_by_county.json").then((r) => r.json());
+  return waterPromise;
+}
+
+function airCard(tract) {
+  const c = el("div", null, "card area-card");
+  c.append(el("h3", "Outdoor air (EPA estimate)"));
+  if (!tract || tract.miles > 25) {
+    c.append(el("p", "EPA has no outdoor air estimate for this location."));
+    return c;
+  }
+  for (const [chem, pct] of [["TCE", tract.tcePct], ["PCE", tract.pcePct]]) {
+    const d = describePercentile(pct);
+    if (!d) continue;
+    const p = el("p");
+    p.append(el("strong", `${chem}: ${d.band}`), document.createTextNode(` (${d.detail}).`));
+    c.append(p);
+  }
+  c.append(el("p", "These are EPA computer estimates of the 2020 yearly average for your census tract, not measurements. " +
+    "In the 2025 study of older Americans, Parkinson's risk was about 10% higher in the areas with the most outdoor TCE " +
+    "than in those with the least.", "status"));
+  return c;
+}
+
+function waterCard(entry, fips) {
+  const c = el("div", null, "card area-card");
+  c.append(el("h3", "Drinking water"));
+  const systems = entry ? entry.systems : [];
+  const where = countyLabel(fips, entry && entry.name);
+  if (!systems.length) {
+    c.append(el("p", `No public water system serving ${where} has broken the federal TCE or PCE limit, as far as EPA records show.`));
+    c.append(el("p", "Lower levels can still show up in your utility's yearly water report. Private wells aren't tracked; " +
+      "a certified lab can test yours.", "status"));
+    return c;
+  }
+  c.append(el("p", `${systems.length} public water ${systems.length === 1 ? "system" : "systems"} serving ${where} ` +
+    `went over the federal TCE or PCE limit at some point. That doesn't mean your water comes from ${systems.length === 1 ? "it" : "one of them"}.`));
+  const ul = el("ul", null, "systems");
+  for (const s of systems.slice(0, 8)) {
+    const li = el("li");
+    li.append(el("strong", s.name));
+    const years = s.first_year === s.last_year ? `in ${s.first_year}` : `between ${s.first_year} and ${s.last_year}`;
+    const bits = [`${s.type} water system`, `${chemWords(s.chems)} over the limit ${years}`];
+    if (s.pop) bits.push(`serves about ${fmt.format(s.pop)} people`);
+    bits.push(s.open ? "not yet marked resolved" : "since resolved");
+    if (!s.active) bits.push("no longer operating");
+    li.append(document.createTextNode(`: ${bits.join("; ")}.`));
+    ul.append(li);
+  }
+  c.append(ul);
+  if (systems.length > 8) c.append(el("p", `And ${systems.length - 8} more.`, "status"));
+  c.append(el("p", "Your bill or your utility's website names your water system. Its yearly water report shows current TCE " +
+    "and PCE levels.", "status"));
+  return c;
+}
+
+async function fillArea(slot, place) {
+  try {
+    const [rows, waterByCounty] = await Promise.all([
+      Promise.all(cellsAround(place.lat, place.lon, 25).map(loadCell)).then((r) => r.flat()),
+      loadWater(),
+    ]);
+    if (lastPlace !== place) return; // a newer search replaced this one
+    const tract = nearestTract(rows, place.lat, place.lon);
+    const entry = tract ? waterByCounty[tract.county] : null;
+    slot.replaceChildren(airCard(tract), waterCard(entry, tract && tract.county));
+  } catch {
+    slot.replaceChildren(el("p", "Couldn't load the air and water details. Try the search again.", "status"));
+  }
+}
+
 let data = null;
 const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "300px" });
 let here = null;
@@ -117,11 +202,16 @@ function showPlace(place) {
   const box = $("results");
   box.replaceChildren();
   box.append(el("h2", `Near ${place.label}`));
+  const area = el("div", null, "area");
+  area.append(el("p", "Loading air and water details…", "status"));
+  box.append(area);
+  fillArea(area, place);
+  box.append(el("h3", `Places within ${miles} mile${miles > 1 ? "s" : ""}`, "places-title"));
   const nTri = found.filter((x) => x.kind === "tri").length;
   const nSf = found.length - nTri;
   if (!found.length) {
     box.append(el("p", `No EPA-listed TCE/PCE facilities or Superfund sites within ${miles} mile${miles > 1 ? "s" : ""}.`, "summary"));
-    box.append(el("p", "This map doesn't cover everything yet: state cleanup sites, former dry cleaners and drinking water results are still to come. Try a larger distance, and your water report is still worth a look (see \"What can I do?\" below)."));
+    box.append(el("p", "This map doesn't cover everything yet: state cleanup sites and former dry cleaners are still to come. Try a larger distance."));
   } else {
     const parts = [];
     if (nTri) parts.push(`${nTri} ${nTri === 1 ? "facility" : "facilities"} that reported air releases`);
