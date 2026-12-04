@@ -61,6 +61,51 @@ function usPlaces(photon, n = 5) {
   return out;
 }
 
+// What someone typed: a lone ZIP code, a leading house number ("123 Main St", "12B Elm"), or neither.
+function parseQuery(q) {
+  const s = String(q || "").trim();
+  if (/^\d{5}(-\d{4})?$/.test(s)) return { zip: s.slice(0, 5), num: null, rest: s };
+  const m = s.match(/^(\d+[a-z]?)\s+(.+)$/i);
+  return m ? { zip: null, num: m[1].toLowerCase(), rest: m[2] } : { zip: null, num: null, rest: s };
+}
+
+// Photon guesses freely: "123 Main St" brings back 125 Main St or 123 Oak St, and a town brings back random houses
+// in it. Keep only real matches: with a house number, that exact house; a ZIP, that ZIP area; otherwise no single
+// houses (towns, ZIPs and streets only). Up to n distinct US places, best match first.
+// The words that name a street, without "St", "Ave", "North" and the like: "N Main St" -> ["main"].
+const STREET_FILLER = new Set(("n s e w ne nw se sw north south east west northeast northwest southeast southwest " +
+  "st street ave av avenue rd road dr drive blvd boulevard ln lane ct court pl place way hwy highway pkwy parkway " +
+  "ter terrace cir circle").split(" "));
+function streetWords(s) {
+  return String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !STREET_FILLER.has(w));
+}
+// Does a result's street match what was typed? Every typed word must start a word of the street, so
+// "Penn" matches Pennsylvania Avenue while someone is still typing.
+function sameStreet(typed, street) {
+  const want = streetWords(typed);
+  const have = streetWords(street);
+  return want.every((w) => have.some((h) => h.startsWith(w)));
+}
+// Does a result sit in the town typed after the first comma? Words of 3+ letters must each start a word of its
+// city, county or state ("Springfield, IL" checks Springfield; two-letter state codes are left to Photon).
+function sameTown(typed, p) {
+  const want = String(typed || "").split(",").slice(1).join(" ").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  const have = [p.city, p.county, p.district, p.locality, p.state, p.postcode, p.name].join(" ").toLowerCase().split(/[^a-z0-9]+/);
+  return want.every((w) => have.some((h) => h.startsWith(w)));
+}
+const AREA_KEYS = new Set(["place", "boundary", "highway"]); // towns, counties, ZIPs and streets; not creeks or shops
+
+function matchPlaces(photon, query, n = 5) {
+  const { zip, num, rest } = parseQuery(query);
+  const typedStreet = rest.split(",")[0];
+  const ok = (p) => {
+    if (zip) return p.type !== "house" && p.type !== "street" && (p.name === zip || p.postcode === zip);
+    if (num) return String(p.housenumber || "").toLowerCase() === num && sameStreet(typedStreet, p.street) && sameTown(rest, p);
+    return !p.housenumber && p.type !== "house" && (!p.osm_key || AREA_KEYS.has(p.osm_key)) && sameTown(rest, p);
+  };
+  return usPlaces({ features: (photon.features || []).filter((f) => ok(f.properties || {})) }, n);
+}
+
 function pickUSPlace(photon) {
   return usPlaces(photon, 1)[0] || null;
 }
@@ -293,22 +338,17 @@ function recolorBasemap(style, mode) {
   }) };
 }
 
-// The message someone can send a relative: the town (never the street), the level and score, what's nearby,
-// a plain caveat and the site's address. counts: { confirmed, likely, miles }; span: years lived, or null.
-function shareText({ area, level, score, counts, span, url }) {
-  const where = area || "my area";
-  const when = span ? ` (${span.from === span.to ? span.from : `${span.from}-${span.to}`})` : "";
+// The message someone can send a relative: the town and state (never the street), the level and score, a short
+// caveat and the site's address. Nothing more, so it reads at a glance.
+function shareText({ area, level, score, url }) {
   const name = level[0].toUpperCase() + level.slice(1);
-  const lines = [`Parkinson's Risk Factor Map, ${where}${when}:`,
-    `Concern level: ${name} (score ${Math.min(score, 99)} of 100).`];
-  const bits = [];
-  if (counts.confirmed) bits.push(`${counts.confirmed} confirmed`);
-  if (counts.likely) bits.push(`${counts.likely} likely`);
-  const unit = `mile${counts.miles === 1 ? "" : "s"}`;
-  lines.push(bits.length ? `Places with TCE or PCE within ${counts.miles} ${unit}: ${bits.join(", ")}.`
-    : `No places with TCE or PCE on the map within ${counts.miles} ${unit}.`);
-  lines.push("This is not a chance of getting Parkinson's. Can you help me look into it?");
-  return { title: "Parkinson's Risk Factor Map", text: lines.join("\n"), url };
+  const text = `Parkinson's Risk Factor Map: ${area || "my area"}. Concern level: ${name}, ${Math.min(score, 99)} of 100 (not a chance of getting Parkinson's).`;
+  return { title: "Parkinson's Risk Factor Map", text, url };
+}
+
+// Open every closed <details> around an element, so a link into a folded section shows it.
+function openAround(node) {
+  for (let n = node; n; n = n.parentElement) if (n.tagName === "DETAILS") n.open = true;
 }
 
 // Light or dark for a theme choice ("auto", "light" or "dark") and the device's setting.
@@ -579,7 +619,7 @@ const STATE_KIND = {
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, usPlaces, cellsAround, nearestTract, describePercentile,
+  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, usPlaces, parseQuery, matchPlaces, openAround, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
     recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, shareText, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
     CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };
