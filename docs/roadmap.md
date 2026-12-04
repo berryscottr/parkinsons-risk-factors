@@ -36,6 +36,11 @@
 - [ ] Re-check the states with no usable data each year (see the [state data survey](state-data-survey.md)); Georgia's layer URL changes every July
 - [x] Dry cleaners with no known contamination (NJ and NC historical lists) stay off the map; they are training data for the phase 3 model (decided 2026-12-04)
 
+## Concern level
+- [x] Concern level and 0-100 score per search, calibrated on every US census tract by population (2026-12-04)
+- [ ] Shade the map by tract concern level
+- [ ] Re-check the weights as new studies come out (keep air modest unless studies show larger effects)
+
 ## Time, next
 - [ ] Dates for the states that publish only open/closed (FL, NC, NY, MO, IL, CT and others): look for program entry and closure dates in their other services
 - [ ] Several addresses with years in one search, for a life history in one list

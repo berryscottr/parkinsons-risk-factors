@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -103,6 +104,11 @@ def build(data: Path, out: Path) -> dict:
         **water_stats,
         **state_stats,
     }
+    (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    # The national concern ranking scores every tract with the page's own JavaScript, so it runs under Node.
+    script = Path(__file__).resolve().parents[2] / "scripts" / "calibrate.js"
+    done = subprocess.run(["node", str(script), str(out)], capture_output=True, text=True, check=True)
+    meta["concern"] = json.loads(done.stdout)["shares"]
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 

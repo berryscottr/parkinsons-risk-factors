@@ -2,7 +2,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-  statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText } = require("../site/nearby.js");
+  statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText,
+  airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -238,4 +239,64 @@ test("historyText reads the record plainly", () => {
   assert.strictEqual(historyText("st", { start: 1995, end: 2003, open: false }, 2024), "Case opened in 1995 and closed in 2003.");
   assert.strictEqual(historyText("st", { start: 2000, open: true }, 2024), "Case opened in 2000 and still open (25 years).");
   assert.strictEqual(historyText("chl", { open: false }, 2024), "Closed. The record doesn't give dates.");
+});
+
+// ---- Concern level ----
+// Shaped like the real national curve: half the country at 0, 2 points at the 97th percentile, 5 at the top.
+const breaks = Array.from({ length: 1001 }, (_, k) => (k < 500 ? 0 : k < 800 ? (k - 500) / 600
+  : k < 970 ? 0.5 + ((k - 800) / 170) * 1.5 : 2 + ((k - 970) / 30) * 3));
+const near = (kind, miles, props) => ({ kind, miles, props });
+const activeSf = { name: "Plant", start: 1985, end: null, npl_status: "Currently on the Final NPL", vapor: true };
+
+test("airPoints is zero for ordinary air and modest at the top", () => {
+  assert.strictEqual(airPoints(50), 0);
+  assert.strictEqual(airPoints(74), 0);
+  assert.ok(airPoints(99) > 0.8 && airPoints(99) <= 1);
+  assert.strictEqual(airPoints(null), 0);
+});
+
+test("distanceWeight falls off within a mile", () => {
+  assert.ok(distanceWeight(0) === 1 && distanceWeight(0.4) === 0.5);
+  assert.ok(distanceWeight(1) < 0.2 && distanceWeight(3) < 0.02);
+});
+
+test("nothing on the record is 'no' concern with a score of 0", () => {
+  const r = concernPoints({ latest: 2024 });
+  assert.strictEqual(r.total, 0);
+  assert.deepStrictEqual(concernLevel(r, breaks), { score: 0, level: "no" });
+});
+
+test("closer, active, confirmed sources count more than far, closed or likely ones", () => {
+  const pts = (items) => concernPoints({ nearby: items, latest: 2024 }).total;
+  assert.ok(pts([near("sf", 0.2, activeSf)]) > pts([near("sf", 2, activeSf)]));
+  assert.ok(pts([near("sf", 0.5, activeSf)]) >
+    pts([near("sf", 0.5, { ...activeSf, end: 1999, npl_status: "Deleted from the Final NPL" })]));
+  assert.ok(pts([near("st", 0.5, { kind: "cleanup", open: true })]) > pts([near("st", 0.5, { kind: "dry_cleaner", open: true })]));
+  assert.strictEqual(pts([near("sf", 3.5, activeSf)]), 0); // beyond the 3-mile reach
+});
+
+test("county water alone and tract air alone can't make 'high'", () => {
+  const water = { systems: [{ type: "community", open: true, first_year: 2010, last_year: 2024 }] };
+  const r = concernPoints({ tract: { tcePct: 100, pcePct: 100 }, water, latest: 2024 });
+  assert.ok(r.total >= 2, String(r.total));
+  assert.strictEqual(concernLevel(r, breaks).level, "moderate");
+});
+
+test("critical needs a direct pathway, such as a mapped plume underfoot", () => {
+  const items = [near("sf", 0.1, activeSf), near("tri", 0.3, { years: [2024], air: [40000], active: true })];
+  const withoutPlume = concernPoints({ nearby: items, latest: 2024 });
+  const withPlume = concernPoints({ nearby: items, plumes: [{ chems: ["TCE"] }], latest: 2024 });
+  assert.ok(withoutPlume.direct); // an active confirmed Superfund site 0.1 mile away
+  assert.strictEqual(concernLevel(withPlume, breaks).level, "critical");
+  const farOnly = concernPoints({ nearby: [near("sf", 0.6, activeSf), near("sf", 0.7, activeSf), near("sf", 0.8, activeSf)],
+    tract: { tcePct: 100, pcePct: 100 }, latest: 2024 });
+  assert.ok(!farOnly.direct && concernLevel(farOnly, breaks).level !== "critical");
+});
+
+test("years lived use what was active then", () => {
+  const plant = { years: [1988, 1989, 1990], air: [90000, 90000, 90000], active: false };
+  const then = concernPoints({ nearby: [near("tri", 0.3, plant)], span: { from: 1985, to: 1995 }, latest: 2024 });
+  const now = concernPoints({ nearby: [near("tri", 0.3, plant)], latest: 2024 });
+  assert.ok(then.total > now.total * 3, `${then.total} vs ${now.total}`);
+  assert.strictEqual(then.top[0].status, "active");
 });

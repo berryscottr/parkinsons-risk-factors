@@ -90,7 +90,8 @@ def cell_key(lat: float, lon: float) -> str:
 def write_cells(tracts: pd.DataFrame, points: pd.DataFrame, out_dir: Path) -> dict:
     """Write one small JSON file per 1-degree cell so the page loads only the area it needs.
 
-    Each row: [tract GEOID, lat, lon, tce, tce_pct, pce, pce_pct]. Returns join stats.
+    Each row: [tract GEOID, lat, lon, tce, tce_pct, pce, pce_pct, population]. Returns join stats.
+    Population weights the national concern ranking (scripts/calibrate.js).
     """
     df = tracts.merge(points, on="tract", how="inner")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -106,7 +107,8 @@ def write_cells(tracts: pd.DataFrame, points: pd.DataFrame, out_dir: Path) -> di
 
     for cell, g in df.groupby("cell"):
         rows = [
-            [r.tract, round(r.lat, 5), round(r.lon, 5), sig(r.tce), pct(r.tce_pct), sig(r.pce), pct(r.pce_pct)]
+            [r.tract, round(r.lat, 5), round(r.lon, 5), sig(r.tce), pct(r.tce_pct), sig(r.pce), pct(r.pce_pct),
+             0 if pd.isna(r.pop) else int(r.pop)]
             for r in g.itertuples()
         ]
         (out_dir / f"{cell}.json").write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")

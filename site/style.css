@@ -126,9 +126,9 @@ footer { margin-top: 28px; }
 .systems li { margin: 4px 0; }
 .places-title { font-size: 1.02rem; margin: 14px 0 6px; }
 
-/* Confirmed = filled orange; likely = hollow blue ring. Shape carries the difference too, not just color. */
+/* Confirmed = filled orange dot; likely = orange ring. Shape alone carries the difference. */
 .swatch.confirmed, .dot.confirmed { background: var(--series-2); }
-.swatch.likely, .dot.likely { background: transparent; border: 2px solid var(--series-1); }
+.swatch.likely, .dot.likely { background: transparent; border: 2px solid var(--series-2); }
 .legend-note { margin: 4px 2px 0; font-size: 0.85rem; color: var(--text-secondary); }
 .tag { margin: 0 0 4px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); }
 
@@ -151,3 +151,20 @@ footer { margin-top: 28px; }
 .ticks span:nth-child(3) { left: 55.6%; }
 .ticks span:last-child { right: 0; transform: none; }
 .when { font-weight: 600; }
+
+/* Concern level: one orange scale, light to dark, always with the word, so it never relies on telling hues apart. */
+.concern-card { grid-column: 1 / -1; }
+.concern-card h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.level { padding: 2px 10px; border-radius: 999px; font-weight: 700; }
+.level-no { background: #ececea; color: #191919; }
+.level-low { background: #fde3cf; color: #191919; }
+.level-mild { background: #fbc49b; color: #191919; }
+.level-moderate { background: #f3954f; color: #191919; }
+.level-high { background: #b34d17; color: #ffffff; }
+.level-critical { background: #6e2c0b; color: #ffffff; }
+.meter { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin: 6px 0 4px; font-size: 0.72rem; }
+.meter span { text-align: center; padding: 3px 0; border-radius: 4px; opacity: 0.45; }
+.meter span.on { opacity: 1; font-weight: 700; outline: 2px solid var(--text-primary); outline-offset: 1px; }
+.concern-card .score { font-weight: 600; }
+.reasons { padding-left: 18px; margin: 6px 0; }
+.reasons li { margin: 4px 0; }
