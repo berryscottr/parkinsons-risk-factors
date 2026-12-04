@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, stateCoverage, confidence, isCurrent } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, stateCoverage, confidence, isCurrent } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -104,6 +104,8 @@ test("stateCoverage says whether a state's own records are on the map", () => {
   assert.deepEqual(stateCoverage("42017"), { name: "Pennsylvania", covered: false });
   assert.deepEqual(stateCoverage("11001"), { name: "the District of Columbia", covered: false });
   assert.equal(stateCoverage(null), null);
+  assert.deepEqual(stateCoverage("47157"), { name: "Tennessee", covered: true });
+  assert.deepEqual(stateCoverage("55025"), { name: "Wisconsin", covered: true });
   assert.equal(stateCoverage("99001"), null);
 });
 
@@ -111,6 +113,7 @@ test("confidence: named TCE/PCE is confirmed; dry cleaners and chemical groups a
   assert.equal(confidence("tri", {}), "confirmed");
   assert.equal(confidence("sf", {}), "confirmed");
   assert.equal(confidence("st", { kind: "cleanup" }), "confirmed");
+  assert.equal(confidence("st", { kind: "health" }), "confirmed");
   assert.equal(confidence("st", { kind: "urgent" }), "confirmed");
   assert.equal(confidence("st", { kind: "dry_cleaner" }), "likely");
   assert.equal(confidence("chl", { kind: "chlorinated" }), "likely");
@@ -123,4 +126,10 @@ test("isCurrent per layer", () => {
   assert.equal(isCurrent("sf", { npl_status: "Currently on the Final NPL" }), true);
   assert.equal(isCurrent("st", { open: "true" }), true); // MapLibre may hand back strings
   assert.equal(isCurrent("chl", { open: false }), false);
+});
+
+test("aState picks a or an", () => {
+  assert.equal(aState("IN"), "An Indiana");
+  assert.equal(aState("AZ"), "An Arizona");
+  assert.equal(aState("NY"), "A New York");
 });

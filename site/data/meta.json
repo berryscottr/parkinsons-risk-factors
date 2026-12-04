@@ -13,19 +13,25 @@
   "water_systems": 434,
   "water_systems_without_county": 6,
   "water_counties": 226,
-  "state_sites": 7081,
+  "state_sites": 7786,
   "state_sites_by_state": {
+    "AZ": 42,
     "CA": 3649,
     "FL": 1289,
+    "GA": 265,
+    "MO": 124,
     "NC": 548,
     "NJ": 151,
     "NM": 52,
-    "NY": 1392
+    "NY": 1392,
+    "TN": 46,
+    "WI": 228
   },
-  "chlorinated_sites": 4317,
+  "chlorinated_sites": 4472,
   "chlorinated_sites_by_state": {
     "MI": 4082,
-    "VT": 235
+    "VT": 235,
+    "IN": 155
   },
   "nj_plumes": 1388
 }

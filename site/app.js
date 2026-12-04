@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, stateCoverage, confidence, isCurrent */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, stateCoverage, confidence, isCurrent */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
@@ -63,33 +63,41 @@ function sfPopup(p) {
   line(box, "EPA ID", p.epa_id);
   return box;
 }
-// State records: cleanup cases (CA, NY, NM), New Jersey urgent cases, dry cleaners (NC, FL).
+// State records: cleanup cases, New Jersey urgent cases, Tennessee health reviews, dry cleaners, chemical groups.
 const STATE_KIND = {
-  cleanup: (p) => `A ${STATE_NAMES[p.state]} cleanup case that lists ${chemWords(p.chems)} as a possible contaminant.`,
+  cleanup: (p) => `${aState(p.state)} cleanup case that lists ${chemWords(p.chems)} as a possible contaminant.`,
   urgent: (p) => p.drinking_water
     ? `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} in a drinking water well here as an urgent case.`
     : `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} vapor getting into a building here as an urgent case.`,
-  dry_cleaner: (p) => `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. ` +
+  dry_cleaner: (p) => (p.state === "AZ" ? "A dry cleaner in Arizona's voluntary cleanup program. "
+    : `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. `) +
     "Most dry cleaners used PCE, but the record doesn't name the chemical.",
-  chlorinated: (p) => `A ${STATE_NAMES[p.state]} contaminated site that lists chlorinated solvents, a chemical group that ` +
+  health: (p) => `${STATE_NAMES[p.state]} health officials reviewed this site and list ${chemWords(p.chems)} among its chemicals.`,
+  chlorinated: (p) => `${aState(p.state)} contaminated site that lists ` +
+    `${p.state === "IN" ? "chlorinated compounds" : "chlorinated solvents"}, a chemical group that ` +
     "includes TCE and PCE. The record doesn't say which ones.",
 };
 function stateStatus(p) {
   if (p.kind === "urgent") return p.open ? "Still being addressed, per the state's records." : "The state lists the building or well as addressed.";
   if (p.kind === "dry_cleaner") return `Status: ${p.status.toLowerCase()}.`;
   if (p.kind === "chlorinated" && p.state === "MI") return `State's risk rating: ${p.status}.`;
+  if (p.kind === "health") return "";
   return `Status: ${p.status}.`;
 }
 function stateNotes(p) {
   const notes = [];
-  if (p.kind === "cleanup" && p.indoor_air) notes.push("Indoor air is listed as a concern, which means vapor getting into buildings.");
-  else if (p.kind === "cleanup" && p.vapor) notes.push("Soil vapor is listed as a concern; vapor can move into nearby buildings.");
-  if (p.kind === "cleanup" && p.drinking_water) notes.push("Groundwater used for drinking water is listed as a concern.");
+  const site = p.kind === "cleanup" || p.kind === "health";
+  if (site && p.indoor_air) notes.push("Indoor air is listed as a concern, which means vapor getting into buildings.");
+  else if (site && p.vapor) notes.push("Soil vapor is listed as a concern; vapor can move into nearby buildings.");
+  if (site && p.drinking_water) notes.push("Groundwater used for drinking water is listed as a concern.");
   if (p.kind === "chlorinated" && p.detail && p.state === "VT") notes.push(`Source: ${p.detail.toLowerCase()}.`);
   return notes;
 }
 function recordLink(p) {
   const text = { CA: "State record", FL: "State documents", VT: "State record", MI: "Michigan's site map",
+    GA: "State site summary (PDF)", MO: "State record", WI: "State record",
+    TN: "Tennessee's health reports on these sites",
+    IN: p.url.startsWith("https://ecm.idem.in.gov/") ? "Land-use restriction document" : null,
     NY: `Look up site ${p.id} in DEC's database` }[p.state];
   const a = el("a", text || "About this state program");
   a.href = p.url;
@@ -102,7 +110,7 @@ function stPopup(p) {
   box.append(el("h3", p.name || "Unnamed site"));
   line(box, "Where", `${p.city || ""}, ${p.state}`);
   box.append(el("p", STATE_KIND[p.kind](p)));
-  box.append(el("p", stateStatus(p)));
+  if (stateStatus(p)) box.append(el("p", stateStatus(p)));
   for (const n of stateNotes(p)) box.append(el("p", n));
   box.append(recordLink(p));
   return box;
@@ -141,7 +149,7 @@ function card(item) {
     li.append(el("p", p.active ? "Still reporting as of the latest data." : `Hasn't reported since ${p.last_year}.`, "status"));
   } else if (item.kind === "st" || item.kind === "chl") {
     li.append(el("p", STATE_KIND[p.kind](p)));
-    li.append(el("p", stateStatus(p), "status"));
+    if (stateStatus(p)) li.append(el("p", stateStatus(p), "status"));
     for (const n of stateNotes(p)) li.append(el("p", n, "status"));
     const link = el("p", null, "status");
     link.append(recordLink(p));

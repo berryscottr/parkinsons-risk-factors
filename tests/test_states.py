@@ -167,3 +167,102 @@ def test_read_vt_status_and_links(tmp_path):
     assert a["url"].endswith("site=770002")
     assert b["status"] == "Closed in 2008" and not b["open"] and b["url"].startswith("https://anrweb.vt.gov/")
     assert "A Person" not in json.dumps([a, b])
+
+
+def test_ga_pdf_chems_exact_names():
+    text = "Acetone Dichloroethylene, N.O.S.\nTetrachloroethene Trichloroethene\n1,1,1-Trichloroethane"
+    assert states.ga_pdf_chems(text) == ["PCE", "TCE"]
+    assert states.ga_pdf_chems("1,1,1-Trichloroethane 1,1,2,2-Tetrachloroethane Vinyl Chloride") == []
+
+
+def test_read_ga_uses_pdf_and_drops_owner(tmp_path, monkeypatch):
+    ga = tmp_path / "ga"
+    (ga / "pdf").mkdir(parents=True)
+    for n in (10970, 10971):
+        (ga / "pdf" / f"{n}.pdf").write_bytes(b"%PDF-")
+    _gj(ga, "hsi.geojson", [
+        _pt({"HSI__": 10970, "Site_Name": "Paul Smith Dry Cleaner (Former)", "City": "Gainesville", "Class": "II",
+             "Site_Summa": "https://api.knack.com/v1/x/10970.pdf"}),
+        _pt({"HSI__": 10971, "Site_Name": "Wood Preserving", "City": "Savannah", "Class": "V",
+             "Site_Summa": "https://api.knack.com/v1/x/10971.pdf"}),
+        _pt({"HSI__": 10972, "Site_Name": "No PDF yet", "City": "Macon", "Class": "I"}),
+    ])
+    texts = {"10970": "LAST KNOWN PROPERTY OWNER: Some Owner LLC\nTetrachloroethene Trichloroethene",
+             "10971": "Creosote Pentachlorophenol"}
+    monkeypatch.setattr(states, "_pdf_text", lambda path: texts[path.stem])
+    (s,) = states.read_ga(ga)
+    assert s["id"] == "GA-10970" and s["chems"] == ["PCE", "TCE"] and s["open"]
+    assert s["status"].startswith("Class II: Needs more study")
+    assert s["url"] == "https://api.knack.com/v1/x/10970.pdf"
+    assert "Owner" not in json.dumps(s)
+
+
+def test_read_az_confirmed_and_likely_dry_cleaners(tmp_path):
+    p = _gj(tmp_path, "az.geojson", [
+        _pt({"SITE_NAME": "Colonia Verde", "SITE_TYPE": "Dry Cleaner", "SITE_CODE": "1", "SITE_STATUS": "Closed",
+             "CITY": "Tucson", "COCS": "Tetrachloroethene (PCE)", "MEDIA": "Soil"}),
+        _pt({"SITE_NAME": "Gainey Cleaners", "SITE_TYPE": "Dry Cleaner", "SITE_CODE": "2", "SITE_STATUS": "Active",
+             "CITY": "Scottsdale", "COCS": "Solvents", "MEDIA": "Air, Soil"}),
+        _pt({"SITE_NAME": "Rocket Plant", "SITE_TYPE": "Industrial Soil", "SITE_CODE": "3", "SITE_STATUS": "Active",
+             "CITY": "Mesa", "COCS": "Sodium azide, perchlorate"}),
+    ])
+    a, b = states.read_az(p)
+    assert a["kind"] == "cleanup" and a["chems"] == ["PCE"] and not a["open"]
+    assert b["kind"] == "dry_cleaner" and b["open"] and b["indoor_air"]
+
+
+def test_read_mo_names_and_status(tmp_path):
+    p = _gj(tmp_path, "mo.geojson", [
+        _pt({"SMARSID": "10976", "SITENAME": "Community Laundromat", "CITY": "Ava",
+             "SITESTAT": "Long-Term Stewardship",
+             "CONTAMINS": "Ground Water: Tetrachloroethylene , Trichloroethylene, VOCs; "
+                          "Indoor Air: Tetrachloroethylene",
+             "URL": "https://dnr.mo.gov/waste-recycling/x",
+             "DNRPROGRAM": "DNR/Hazardous Waste Program/Superfund Section"}),
+        _pt({"SMARSID": "2", "SITENAME": "Paint Shop", "CITY": "Ava", "SITESTAT": "Active",
+             "CONTAMINS": "Soil: 1,1,1-Trichloroethane, Lead", "URL": None}),
+        _pt({"SMARSID": "3", "SITENAME": "Plant", "CITY": "Ava", "SITESTAT": "Active",
+             "CONTAMINS": "Ground Water: Trichloroethylene", "URL": "http://evil.example"}),
+    ])
+    a, b = states.read_mo(p)
+    assert a["chems"] == ["PCE", "TCE"] and not a["open"] and a["indoor_air"] and a["detail"] == "Superfund Section"
+    assert b["open"] and b["url"] == states.LINKS["MO"]
+
+
+def test_read_tn_health_reviews(tmp_path):
+    p = _gj(tmp_path, "tn.geojson", [
+        _pt({"OBJECTID": 11, "Name": "Tiger Cleaners", "City": "Memphis", "Media_1": "Indoor Air",
+             "Chemicals": "PCE, TCE, DCE", "Document_1new": "https://tn.gov/content/dam/tn/health/documents/x.pdf"}),
+        _pt({"OBJECTID": 12, "Name": "Smelter", "City": "X", "Media_1": "Soil", "Chemicals": "Lead"}),
+    ])
+    (a,) = states.read_tn(p)
+    assert a["kind"] == "health" and a["chems"] == ["PCE", "TCE"] and a["indoor_air"]
+    assert a["url"] == states.LINKS["TN"]  # the layer's own report links are dead
+
+
+def test_read_wi_dry_cleaners_open_until_end_date(tmp_path):
+    from datetime import UTC, datetime
+    p = _gj(tmp_path, "wi.geojson", [
+        _pt({"DETAIL_SEQ_NO": 221852, "ACTIVITY_DETAIL_NAME": "ROBINSON DRY CLEANERS",
+             "ACTIVITY_DETAIL_NO": "0254221852",
+             "LOC_CITY": "Janesville", "END_DATE": 1499662800000}),
+        _pt({"DETAIL_SEQ_NO": 5, "ACTIVITY_DETAIL_NAME": "LAUNDRY LAND", "ACTIVITY_DETAIL_NO": "5",
+             "LOC_CITY": "Madison", "END_DATE": None}),
+    ])
+    a, b = states.read_wi(p, today=datetime(2026, 12, 4, tzinfo=UTC))
+    assert a["kind"] == "dry_cleaner" and a["status"] == "Closed in 2017" and not a["open"]
+    assert a["url"].endswith("dsn=221852") and a["name"] == "Robinson Dry Cleaners"
+    assert b["open"] and b["status"] == "Open"
+
+
+def test_read_in_chlorinated_polygons_one_per_site(tmp_path):
+    square = {"type": "Polygon", "coordinates": [[[-86.0, 40.0], [-85.0, 40.0], [-85.0, 41.0], [-86.0, 41.0]]]}
+    feat = {"type": "Feature", "geometry": square, "properties": {
+        "master_ai_id": 7, "facility_name": "OLD PLATING", "city": "Elkhart", "closure_type": "Pending NFA",
+        "contaminants_of_concern": "Chlorinated Compounds; VOCs - Volatile Organic Compounds",
+        "regulatory_program": "State Cleanup", "program_documents_url": "https://ecm.idem.in.gov/cs/doc"}}
+    other = {**feat, "properties": {**feat["properties"], "master_ai_id": 8, "contaminants_of_concern": "Petroleum"}}
+    p = _gj(tmp_path, "in.geojson", [feat, feat, other])
+    (a,) = states.read_in(p)
+    assert a["kind"] == "chlorinated" and "chems" not in a and a["open"]
+    assert (a["lon"], a["lat"]) == (-85.5, 40.5)
