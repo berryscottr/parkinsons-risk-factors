@@ -117,7 +117,7 @@ const STATE_NAMES = { AZ: "Arizona", CA: "California", FL: "Florida", GA: "Georg
 // "likely": records show solvent contamination but don't name TCE or PCE (dry cleaners, "chlorinated solvents").
 function confidence(layer, props) {
   if (layer === "chl") return "likely";
-  if (layer === "st" && props.kind === "dry_cleaner") return "likely";
+  if (layer === "st" && (props.kind === "dry_cleaner" || props.kind === "potential")) return "likely";
   return "confirmed";
 }
 // Still an issue today: open cleanups, facilities still reporting, Superfund sites still on the list.
@@ -153,7 +153,47 @@ function stateCoverage(countyFips) {
   return { name: FIPS_STATES[st], covered: COVERED_FIPS.has(st) };
 }
 
+const chemList = (c) => (Array.isArray(c) ? c : JSON.parse(c || "[]")).join(" and ");
+// What each state's record actually says. Each sentence follows the source's own wording, so it never claims more
+// (or less) than the state does.
+function andList(s) {
+  const parts = s.split(", ");
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : s;
+}
+const CLEANUP_TEXT = {
+  NM: (p, c) => (p.detail.startsWith("Superfund")
+    ? `A New Mexico state Superfund site that lists ${c} as a contaminant of concern.`
+    : `A New Mexico voluntary cleanup site whose recorded contamination includes ${c}.`),
+  GA: (p, c) => `A site on Georgia's list of hazardous substance releases. Its state summary lists ${c} among the ` +
+    "regulated substances there.",
+  AZ: (p, c) => `An Arizona voluntary cleanup site that lists ${c} as a contaminant of concern.`,
+  MO: (p, c) => (p.found_in ? `A Missouri cleanup site. State records list ${c} in ${andList(p.found_in)} here.`
+    : `A Missouri cleanup site whose state records list ${c}.`),
+};
+const STATE_KIND = {
+  cleanup: (p) => (CLEANUP_TEXT[p.state] || ((q, c) => `${aState(q.state)} cleanup site whose records list ${c}.`))(
+    p, chemList(p.chems)),
+  potential: (p) => (p.state === "CA"
+    ? `A California cleanup case that lists ${chemList(p.chems)} as a potential contaminant of concern. ` +
+      "The record doesn't say whether it was found."
+    : `A New York cleanup site where ${chemList(p.chems)} is listed among the wastes known or thought to be there. ` +
+      "The record doesn't say which."),
+  urgent: (p) => p.drinking_water
+    ? `${STATE_NAMES[p.state]} flagged ${chemList(p.chems)} in a drinking water well here as an urgent case.`
+    : `${STATE_NAMES[p.state]} flagged ${chemList(p.chems)} vapor getting into a building here as an urgent case.`,
+  dry_cleaner: (p) => (p.state === "AZ" ? "A dry cleaner in Arizona's voluntary cleanup program. "
+    : p.state === "WI" ? "A dry cleaner where Wisconsin paid to clean up dry-cleaning solvent. "
+    : `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. `) +
+    "Most dry cleaners used PCE, but the record doesn't name the chemical.",
+  health: (p) => `${STATE_NAMES[p.state]} health officials reviewed possible exposure at this site and list ` +
+    `${chemList(p.chems)} among the chemicals involved.`,
+  chlorinated: (p) => `${aState(p.state)} contaminated site that lists ` +
+    `${{ IN: "chlorinated compounds", MI: "chlorinated volatile organic compounds" }[p.state] || "chlorinated solvents"}` +
+    ", a chemical group that " +
+    "includes TCE and PCE. The record doesn't say which ones.",
+};
+
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
-    countyLabel, inPolygon, areasAt, STATE_NAMES, aState, stateCoverage, confidence, isCurrent };
+    countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent };
 }

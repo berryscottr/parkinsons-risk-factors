@@ -28,6 +28,7 @@ def test_read_ca(tmp_path):
         'T4,NO COORDS,FRESNO,,,Cleanup Program Site,Completed - Case Closed,XYZ,Trichloroethylene (TCE),Soil',
     ]) + "\n", encoding="utf-8")
     (s,) = states.read_ca(p)
+    assert s["kind"] == "potential"  # GeoTracker lists *potential* contaminants of concern
     assert s["id"] == "T1" and s["name"] == "Acme Cleaners" and s["city"] == "San Jose"
     assert s["chems"] == ["PCE"] and s["open"] and s["vapor"] and s["indoor_air"] and s["drinking_water"]
     assert "XYZ" not in json.dumps(s)  # caseworker initials never kept
@@ -100,6 +101,7 @@ def test_read_ny_one_record_per_site(tmp_path):
         "C2,BCP,No Coordinates,A,Yonkers,Westchester,,,trichloroethene (TCE)",
     ]) + "\n", encoding="utf-8")
     a, b = states.read_ny(p)
+    assert a["kind"] == b["kind"] == "potential"  # "wastes known or thought to be disposed"
     assert a["id"] == "130006" and a["chems"] == ["PCE", "TCE"] and a["name"] == "Shore Realty Corp"
     assert a["status"] == "Closed; needs continued site management" and not a["open"]
     assert a["detail"] == "State Superfund Program, site 130006"
@@ -225,6 +227,7 @@ def test_read_mo_names_and_status(tmp_path):
              "CONTAMINS": "Ground Water: Trichloroethylene", "URL": "http://evil.example"}),
     ])
     a, b = states.read_mo(p)
+    assert a["kind"] == "cleanup" and a["found_in"] == "groundwater, indoor air"
     assert a["chems"] == ["PCE", "TCE"] and not a["open"] and a["indoor_air"] and a["detail"] == "Superfund Section"
     assert b["open"] and b["url"] == states.LINKS["MO"]
 

@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, stateCoverage, confidence, isCurrent */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
@@ -63,20 +63,6 @@ function sfPopup(p) {
   line(box, "EPA ID", p.epa_id);
   return box;
 }
-// State records: cleanup cases, New Jersey urgent cases, Tennessee health reviews, dry cleaners, chemical groups.
-const STATE_KIND = {
-  cleanup: (p) => `${aState(p.state)} cleanup case that lists ${chemWords(p.chems)} as a possible contaminant.`,
-  urgent: (p) => p.drinking_water
-    ? `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} in a drinking water well here as an urgent case.`
-    : `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} vapor getting into a building here as an urgent case.`,
-  dry_cleaner: (p) => (p.state === "AZ" ? "A dry cleaner in Arizona's voluntary cleanup program. "
-    : `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. `) +
-    "Most dry cleaners used PCE, but the record doesn't name the chemical.",
-  health: (p) => `${STATE_NAMES[p.state]} health officials reviewed this site and list ${chemWords(p.chems)} among its chemicals.`,
-  chlorinated: (p) => `${aState(p.state)} contaminated site that lists ` +
-    `${p.state === "IN" ? "chlorinated compounds" : "chlorinated solvents"}, a chemical group that ` +
-    "includes TCE and PCE. The record doesn't say which ones.",
-};
 function stateStatus(p) {
   if (p.kind === "urgent") return p.open ? "Still being addressed, per the state's records." : "The state lists the building or well as addressed.";
   if (p.kind === "dry_cleaner") return `Status: ${p.status.toLowerCase()}.`;
@@ -86,10 +72,11 @@ function stateStatus(p) {
 }
 function stateNotes(p) {
   const notes = [];
-  const site = p.kind === "cleanup" || p.kind === "health";
-  if (site && p.indoor_air) notes.push("Indoor air is listed as a concern, which means vapor getting into buildings.");
-  else if (site && p.vapor) notes.push("Soil vapor is listed as a concern; vapor can move into nearby buildings.");
-  if (site && p.drinking_water) notes.push("Groundwater used for drinking water is listed as a concern.");
+  const site = p.kind === "cleanup" || p.kind === "health" || p.kind === "potential";
+  const concern = p.kind === "potential" ? "a possible concern" : "a concern";
+  if (site && p.indoor_air) notes.push(`Indoor air is listed as ${concern}, which means vapor getting into buildings.`);
+  else if (site && p.vapor) notes.push(`Soil vapor is listed as ${concern}; vapor can move into nearby buildings.`);
+  if (site && p.drinking_water) notes.push(`Groundwater used for drinking water is listed as ${concern}.`);
   if (p.kind === "chlorinated" && p.detail && p.state === "VT") notes.push(`Source: ${p.detail.toLowerCase()}.`);
   return notes;
 }
@@ -427,7 +414,7 @@ map.on("load", async () => {
 
   for (const [id, fc] of Object.entries({ chl, st, sf, tri })) map.addSource(id, { type: "geojson", data: fc });
   const size = ["interpolate", ["linear"], ["zoom"], 3, 3, 10, 8];
-  const isLikely = { st: ["==", ["get", "kind"], "dry_cleaner"], chl: true, sf: false, tri: false };
+  const isLikely = { st: ["in", ["get", "kind"], ["literal", ["dry_cleaner", "potential"]]], chl: true, sf: false, tri: false };
   const current = {
     tri: ["==", ["to-string", ["get", "active"]], "true"],
     sf: ["!=", ["get", "npl_status"], "Deleted from the Final NPL"],
