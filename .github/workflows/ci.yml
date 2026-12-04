@@ -24,4 +24,4 @@ jobs:
       - name: Check site JavaScript parses
         run: node --check site/app.js && node --check site/nearby.js && node --check scripts/calibrate.js
       - name: JavaScript tests
-        run: node --test tests/
+        run: node --test tests/*.test.js
