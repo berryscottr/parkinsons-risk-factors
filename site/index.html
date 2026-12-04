@@ -44,7 +44,7 @@
     <label class="toggle"><input type="checkbox" id="show-sf" checked>
       <span class="swatch s2" aria-hidden="true"></span> Superfund sites with TCE/PCE <span class="ring-note">(dark ring: vapor in buildings was a concern)</span></label>
     <label class="toggle"><input type="checkbox" id="show-st" checked>
-      <span class="swatch s3" aria-hidden="true"></span> State records (CA, NJ, NC) <span class="ring-note">(faded: closed; shaded areas: NJ groundwater plumes)</span></label>
+      <span class="swatch s3" aria-hidden="true"></span> State records (CA, FL, NC, NJ, NM, NY) <span class="ring-note">(faded: closed; shaded areas: NJ groundwater plumes)</span></label>
     <label class="toggle"><input type="checkbox" id="active-only"> Only facilities still reporting</label>
   </div>
 </div>
@@ -135,11 +135,12 @@
         pounds released to air over those years. Only larger users have to report, so most dry cleaners aren't here.</li>
       <li><strong>Superfund sites:</strong> the nation's highest-priority cleanups where EPA named TCE or PCE as a contaminant. Most
         contaminated sites are on state lists instead.</li>
-      <li><strong>State records (California, New Jersey, North Carolina):</strong> California cleanup cases that list TCE or PCE
-        as a possible contaminant (State Water Board GeoTracker); New Jersey urgent cases where TCE or PCE vapor got into a building
-        or reached a drinking water well, plus the areas where the state has mapped TCE or PCE in groundwater; and North Carolina
-        dry cleaners with confirmed solvent contamination. Faded dots are closed cases. Other states keep similar lists, which
-        we hope to add.</li>
+      <li><strong>State records (six states so far):</strong> cleanup cases that list TCE or PCE as a contaminant in
+        California (State Water Board GeoTracker), New York (DEC remediation sites) and New Mexico (state Superfund oversight and
+        voluntary cleanups); New Jersey urgent cases where TCE or PCE vapor got into a building or reached a drinking water well,
+        plus the areas where the state has mapped TCE or PCE in groundwater; and dry cleaners with confirmed solvent
+        contamination in North Carolina and Florida. Faded dots are closed cases. Most other states don't publish which
+        chemicals were found at each site; we add states as their data allows.</li>
       <li><strong>Outdoor air:</strong> EPA's AirToxScreen 2020 computer estimates for every census tract, shown as how your
         tract compares with where other Americans live. These are estimates, not measurements.</li>
       <li><strong>Drinking water:</strong> public water systems that went over the federal limit for TCE or PCE (5 parts per
@@ -147,7 +148,7 @@
         private wells aren't included.</li>
       <li><strong>One point per site:</strong> each site is a single dot. Large sites, such as military bases or long groundwater
         plumes, can reach well beyond it, so a search counts distance to that dot, not to the site's edge.</li>
-      <li><strong>Not yet included:</strong> state cleanup sites outside those three states, and most former dry cleaners, which
+      <li><strong>Not yet included:</strong> state cleanup sites outside those six states, and most former dry cleaners, which
         closed long before anyone kept these lists. No dot near you doesn't mean nothing is there.</li>
     </ul>
   </details>
@@ -159,10 +160,14 @@
         (final and deleted NPL and Superfund Alternative Approach sites); EPA AirToxScreen 2020 ambient concentrations by census
         block; EPA SDWIS via the ECHO SDWA download; Census 2020 Gazetteer tract interior points; California State Water Board
         GeoTracker sites (data.ca.gov); NJ DEP Classification Exception Areas and Immediate Environmental Concern cases; NC DEQ
-        Dry-Cleaning Solvent Cleanup Act sites.</li>
+        Dry-Cleaning Solvent Cleanup Act sites; NYSDEC Environmental Remediation Sites (data.ny.gov); NMED Superfund Oversight
+        and Voluntary Remediation sites; Florida DEP Drycleaning Solvent Cleanup Program sites.</li>
       <li>State records: California cases whose potential contaminants of concern name TCE or PCE (informational items and
         projects excluded); New Jersey cases whose description names TCE or PCE, and groundwater areas flagged for either;
-        North Carolina sites marked contaminated. Staff names and contact details are not kept.</li>
+        New York sites whose contaminant list names TCE or PCE, one point per site; New Mexico sites whose contaminant text
+        names TCE or PCE ("chlorinated solvents" alone is left out); North Carolina sites marked contaminated and all Florida
+        program sites. Staff names, owners and contact details are not kept. How we chose states:
+        <a href="https://github.com/berryscottr/solvent-map/blob/main/docs/state-data-survey.md">state data survey</a>.</li>
       <li>Air: block concentrations are averaged to tracts weighted by population. Percentiles are population-weighted: the share
         of US residents in tracts with a lower estimate. A searched point takes the nearest tract interior point.</li>
       <li>Water: health-based maximum contaminant level violations only (violation codes 01 and 02; contaminant codes 2984 TCE,
@@ -183,7 +188,7 @@
 </section>
 
 <footer class="small">
-  <p>This site is a free public resource, not medical or legal advice. Data: US EPA; California State Water Resources Control Board; New Jersey DEP; North Carolina DEQ. Basemap © OpenFreeMap, © OpenMapTiles,
+  <p>This site is a free public resource, not medical or legal advice. Data: US EPA; California State Water Resources Control Board; New Jersey DEP; North Carolina DEQ; New York State DEC; New Mexico Environment Department; Florida DEP. Basemap © OpenFreeMap, © OpenMapTiles,
   © OpenStreetMap contributors. Location search by Photon (Komoot).</p>
 </footer>
 </main>

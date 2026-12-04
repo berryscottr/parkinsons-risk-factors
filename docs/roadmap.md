@@ -22,7 +22,9 @@
 - [x] North Carolina: Dry-Cleaning Solvent Cleanup Act sites confirmed contaminated
 - [ ] California: drinking water lab results since 1978 (State Water Board EDT library), DTSC EnviroStor
 - [ ] New Jersey: Known Contaminated Sites List (needs a contaminant field to filter on)
-- [ ] Decide whether to show dry cleaners with no known contamination (NJ and NC historical lists); they could train the phase 3 model instead
+- [x] New York, New Mexico, Florida dry cleaners; search notes when a state's records aren't included
+- [ ] More states, in the order set by the [state data survey](state-data-survey.md): chlorinated-solvent classes (Michigan, Vermont), Massachusetts, Georgia and Arizona PDFs
+- [x] Dry cleaners with no known contamination (NJ and NC historical lists) stay off the map; they are training data for the phase 3 model (decided 2026-12-04)
 
 ## Phase 3: data science
 - Merge duplicate sites across federal and state lists

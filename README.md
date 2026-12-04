@@ -22,7 +22,7 @@ Search any US address to see:
 | Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program), 2014 onward | Only facilities above federal reporting thresholds; most dry cleaners don't report |
 | Superfund sites with TCE/PCE as a contaminant of concern | EPA SEMS "Contaminant of Concern Data for Decision Documents by Media" | National Priorities List sites only, one point per site |
 
-| State records that name TCE or PCE (California, New Jersey, North Carolina) | CA State Water Board GeoTracker sites; NJ DEP Immediate Environmental Concern cases and Classification Exception Areas (groundwater polygons); NC DEQ Dry-Cleaning Solvent Cleanup Act sites | Three pilot states only; staff names and contacts are dropped |
+| State records that name TCE or PCE (California, Florida, New Jersey, New Mexico, New York, North Carolina) | CA State Water Board GeoTracker; NJ DEP Immediate Environmental Concern cases and Classification Exception Areas (groundwater polygons); NYSDEC Environmental Remediation Sites; NMED Superfund Oversight and Voluntary Remediation; NC DEQ and FL DEP dry-cleaner cleanup programs | Six states so far ([survey](docs/state-data-survey.md)); staff names, owners and contacts are dropped |
 
 Next: a monthly refresh workflow, then more states. See [docs/roadmap.md](docs/roadmap.md).
 

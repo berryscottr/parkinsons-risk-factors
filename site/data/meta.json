@@ -13,11 +13,14 @@
   "water_systems": 434,
   "water_systems_without_county": 6,
   "water_counties": 226,
-  "state_sites": 4348,
+  "state_sites": 7081,
   "state_sites_by_state": {
     "CA": 3649,
+    "FL": 1289,
+    "NC": 548,
     "NJ": 151,
-    "NC": 548
+    "NM": 52,
+    "NY": 1392
   },
   "nj_plumes": 1388
 }

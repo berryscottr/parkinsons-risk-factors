@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, stateCoverage */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
@@ -60,7 +60,7 @@ function sfPopup(p) {
   line(box, "EPA ID", p.epa_id);
   return box;
 }
-// State records: California cleanup cases, New Jersey urgent cases, North Carolina dry cleaners.
+// State records: cleanup cases (CA, NY, NM), New Jersey urgent cases, dry cleaners (NC, FL).
 const STATE_KIND = {
   cleanup: (p) => `A ${STATE_NAMES[p.state]} cleanup case that lists ${chemWords(p.chems)} as a possible contaminant.`,
   urgent: (p) => p.drinking_water
@@ -81,7 +81,8 @@ function stateNotes(p) {
   return notes;
 }
 function recordLink(p) {
-  const a = el("a", p.state === "CA" ? "State record" : "About this state program");
+  const text = { CA: "State record", FL: "State documents", NY: `Look up site ${p.id} in DEC's database` }[p.state];
+  const a = el("a", text || "About this state program");
   a.href = p.url;
   a.target = "_blank";
   a.rel = "noopener noreferrer";
@@ -251,6 +252,11 @@ async function fillArea(slot, place) {
     const tract = nearestTract(rows, place.lat, place.lon);
     const entry = tract ? waterByCounty[tract.county] : null;
     slot.replaceChildren(...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract), waterCard(entry, tract && tract.county));
+    const st = tract && stateCoverage(tract.county);
+    if (st && !st.covered) {
+      slot.append(el("p", `${st.name[0].toUpperCase()}${st.name.slice(1)}'s own cleanup records aren't on this map yet, so state-listed ` +
+        "sites and most dry cleaners near you won't show up below. Federal sites, air and water are still covered.", "status coverage"));
+    }
   } catch {
     slot.replaceChildren(el("p", "Couldn't load the air and water details. Try the search again.", "status"));
   }
@@ -289,8 +295,8 @@ function showPlace(place) {
   const nSt = found.filter((x) => x.kind === "st").length;
   if (!found.length) {
     box.append(el("p", `No TCE/PCE facilities, Superfund sites or state records on this map within ${miles} mile${miles > 1 ? "s" : ""}.`, "summary"));
-    box.append(el("p", "This map doesn't cover everything: state records are only included for California, New Jersey and " +
-      "North Carolina so far, and most former dry cleaners aren't in any database. Try a larger distance."));
+    box.append(el("p", "This map doesn't cover everything: state records are only included for six states so far, and most " +
+      "former dry cleaners aren't in any database. Try a larger distance."));
   } else {
     const parts = [];
     if (nTri) parts.push(`${nTri} ${nTri === 1 ? "facility" : "facilities"} that reported air releases`);
@@ -377,7 +383,7 @@ const dataReady = Promise.all(
   $("meta").textContent =
     `${fmt.format(meta.tri_facilities)} facilities (EPA data ${meta.tri_years[0]}–${meta.tri_years[1]}) and ` +
     `${fmt.format(meta.superfund_sites)} Superfund sites, plus ${fmt.format(meta.state_sites)} state records ` +
-    `(California, New Jersey, North Carolina). Updated ${meta.built}.`;
+    `from ${Object.keys(meta.state_sites_by_state).length} states. Updated ${meta.built}.`;
   return data;
 });
 
