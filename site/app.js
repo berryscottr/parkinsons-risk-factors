@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, resolveTheme, statusDuring, historyText, duringText,
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
 // Page colors live in style.css and change with the theme, so read them fresh whenever they're needed.
@@ -21,7 +21,9 @@ const SCHEME = window.matchMedia("(prefers-color-scheme: dark)");
 const themeChoice = () => document.documentElement.dataset.theme || "auto";
 const isDark = () => resolveTheme(themeChoice(), SCHEME.matches) === "dark";
 const ink = () => cssVar("--text-primary");
-const basemap = () => `https://tiles.openfreemap.org/styles/${isDark() ? "dark" : "positron"}`;
+const mode = () => (isDark() ? "dark" : "light");
+// One basemap (OpenFreeMap positron) recolored with our own light or dark palette (BASEMAP in nearby.js).
+const BASEMAP_URL = "https://tiles.openfreemap.org/styles/positron";
 // One orange ramp for the glow: denser records read darker on a light map and brighter on a dark one.
 const heatColor = () => ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(244,114,48,0)",
   ...(isDark()
@@ -29,20 +31,20 @@ const heatColor = () => ["interpolate", ["linear"], ["heatmap-density"], 0, "rgb
     : [0.08, "rgba(253,227,207,0.55)", 0.25, "rgba(251,196,155,0.75)", 0.5, "rgba(243,149,79,0.85)", 0.75, "rgba(209,96,36,0.9)", 1, "rgba(110,44,11,0.95)"])];
 // Cluster wash: flat gray wherever cluster tracts are, nothing elsewhere.
 const lisaColor = () => ["step", ["heatmap-density"], "rgba(0,0,0,0)", 0.06,
-  isDark() ? "rgba(239,239,239,0.13)" : "rgba(25,25,25,0.16)"];
+  isDark() ? "rgba(237,240,244,0.13)" : "rgba(25,25,25,0.16)"];
 // Zoomed out, dots blend into a glow (a weighted heatmap); zoomed in, they separate into individual places.
 const BLEND_FROM = 6.5; // dots start to appear
 const BLEND_TO = 8.5; // the glow is gone
-let shownBasemap = basemap();
+let shownMode = mode();
 const map = new maplibregl.Map({
   container: "map",
-  style: shownBasemap, // follows the device's light or dark setting, like the page
-
   center: [-96, 38.5],
   zoom: window.innerWidth < 600 ? 2.6 : 3.4,
   attributionControl: { compact: true },
   cooperativeGestures: window.matchMedia("(pointer: coarse)").matches, // two fingers to pan on phones, so the page still scrolls
 });
+// The basemap arrives already in the page's theme.
+map.setStyle(BASEMAP_URL, { transformStyle: (prev, next) => recolorBasemap(next, shownMode) });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -693,11 +695,10 @@ map.on("load", async () => {
   const POINT_LAYERS = ["tri", "sf", "st", "chl"];
 
   // If the device switches between light and dark while the page is open, swap the basemap and keep our layers.
-  const OWN = ["radius", "heat", "lisa", "plumes", "chl", "st", "sf", "tri"];
+  // Theme change: repaint the basemap and our layers in place (no style reload, nothing flickers).
   function matchScheme() {
-    if (basemap() === shownBasemap) return;
-    shownBasemap = basemap();
-    // MapLibre diffs the two styles (no style.load event), so the mode-dependent paints are set here.
+    if (mode() === shownMode) return;
+    shownMode = mode();
     const paint = {
       "radius-fill": { "fill-color": ink() },
       "radius-line": { "line-color": ink() },
@@ -712,16 +713,10 @@ map.on("load", async () => {
         "circle-stroke-color": ["case", isLikely[layer], siteColor(), surface()],
       };
     }
-    map.setStyle(basemap(), {
-      transformStyle: (prev, next) => {
-        if (!prev) return next;
-        const sources = { ...next.sources };
-        for (const id of OWN) if (prev.sources[id]) sources[id] = prev.sources[id];
-        const ours = prev.layers.filter((l) => OWN.includes(l.source))
-          .map((l) => (paint[l.id] ? { ...l, paint: { ...l.paint, ...paint[l.id] } } : l));
-        return { ...next, sources, layers: [...next.layers, ...ours] };
-      },
-    });
+    for (const l of map.getStyle().layers) {
+      const props = paint[l.id] || basemapPaint(l.id, shownMode);
+      if (props) for (const [k, v] of Object.entries(props)) map.setPaintProperty(l.id, k, v);
+    }
   }
   onThemeChange = matchScheme;
   matchScheme(); // in case the theme changed while the map was loading

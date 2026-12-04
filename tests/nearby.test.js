@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, statusDuring, historyText, duringText,
+  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
@@ -325,4 +325,33 @@ test("resolveTheme: a picked theme wins; Auto follows the device", () => {
   assert.strictEqual(resolveTheme("auto", true), "dark");
   assert.strictEqual(resolveTheme("auto", false), "light");
   assert.strictEqual(resolveTheme(undefined, false), "light");
+});
+
+// Positron's layers that set a color (OpenFreeMap, 2026-12): each must get one from our palette.
+const POSITRON_COLORED = ["background","park","water","landcover_ice_shelf","landcover_glacier","landuse_residential","landcover_wood","waterway","building","tunnel_motorway_casing","tunnel_motorway_inner","aeroway-taxiway","aeroway-runway-casing","aeroway-area","aeroway-runway","road_area_pier","road_pier","highway_path","highway_minor","highway_major_casing","highway_major_inner","highway_major_subtle","highway_motorway_casing","highway_motorway_inner","highway_motorway_subtle","railway_transit","railway_transit_dashline","railway_service","railway_service_dashline","railway","railway_dashline","highway_motorway_bridge_casing","highway_motorway_bridge_inner","boundary_3","boundary_2","boundary_disputed","waterway_line_label","water_name_point_label","water_name_line_label","highway-name-path","highway-name-minor","highway-name-major","airport","label_other","label_village","label_town","label_state","label_city","label_city_capital","label_country_3","label_country_2","label_country_1"];
+
+test("basemapPaint: every colored positron layer gets our light and dark colors", () => {
+  for (const id of POSITRON_COLORED) {
+    for (const mode of ["light", "dark"]) {
+      const paint = basemapPaint(id, mode);
+      assert.ok(paint, `${id} has no role`);
+      for (const v of Object.values(paint)) assert.match(v, /^#[0-9a-f]{6}$/, `${id} ${mode}`);
+    }
+  }
+  assert.strictEqual(basemapPaint("highway-shield-us-interstate", "light"), null); // icons stay as they are
+  assert.deepStrictEqual(basemapPaint("water", "dark"), { "fill-color": BASEMAP.dark.water });
+  assert.strictEqual(basemapPaint("highway_motorway_casing", "light")["line-color"], BASEMAP.light.casing);
+});
+
+test("recolorBasemap: swaps colors and keeps everything else", () => {
+  const style = { version: 8, layers: [
+    { id: "background", type: "background", paint: { "background-color": "#fff" } },
+    { id: "water", type: "fill", paint: { "fill-color": "#ccc", "fill-opacity": 0.5 } },
+    { id: "road_shield_us", type: "symbol", layout: { "icon-image": "x" } },
+  ] };
+  const out = recolorBasemap(style, "dark");
+  assert.strictEqual(out.layers[0].paint["background-color"], BASEMAP.dark.land);
+  assert.deepStrictEqual(out.layers[1].paint, { "fill-color": BASEMAP.dark.water, "fill-opacity": 0.5 });
+  assert.strictEqual(out.layers[2], style.layers[2]);
+  assert.strictEqual(style.layers[0].paint["background-color"], "#fff"); // the input is untouched
 });
