@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, usPlaces, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
+const { milesBetween, findNearby, describeDistance, pickUSPlace, usPlaces, parseQuery, matchPlaces, openAround, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
   statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, shareText, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
@@ -356,19 +356,12 @@ test("recolorBasemap: swaps colors and keeps everything else", () => {
   assert.strictEqual(style.layers[0].paint["background-color"], "#fff"); // the input is untouched
 });
 
-test("shareText: town, level and counts, never more than 99, with a plain ask", () => {
-  const m = shareText({ area: "Oak Park, Illinois", level: "moderate", score: 94, counts: { confirmed: 3, likely: 5, miles: 1 },
-    span: null, url: "https://example.org/map/" });
+test("shareText: just the town and state, the level and score (capped at 99), and the link", () => {
+  const m = shareText({ area: "Oak Park, Illinois", level: "moderate", score: 94, url: "https://example.org/map/" });
   assert.strictEqual(m.url, "https://example.org/map/");
-  assert.match(m.text, /^Parkinson's Risk Factor Map, Oak Park, Illinois:/);
-  assert.match(m.text, /Concern level: Moderate \(score 94 of 100\)\./);
-  assert.match(m.text, /within 1 mile: 3 confirmed, 5 likely\./);
-  assert.match(m.text, /not a chance of getting Parkinson's/);
-  const past = shareText({ area: "", level: "critical", score: 100, counts: { confirmed: 0, likely: 0, miles: 5 },
-    span: { from: 1975, to: 1990 }, url: "u" });
-  assert.match(past.text, /^Parkinson's Risk Factor Map, my area \(1975-1990\):/);
-  assert.match(past.text, /score 99 of 100/);
-  assert.match(past.text, /No places with TCE or PCE on the map within 5 miles\./);
+  assert.strictEqual(m.text, "Parkinson's Risk Factor Map: Oak Park, Illinois. Concern level: Moderate, 94 of 100 (not a chance of getting Parkinson's).");
+  const none = shareText({ area: "", level: "critical", score: 100, url: "u" });
+  assert.match(none.text, /: my area\. Concern level: Critical, 99 of 100/);
 });
 
 test("usPlaces: US matches only, no repeats, at most n", () => {
@@ -391,4 +384,52 @@ test("usPlaces: a town result shares as the town, not its county", () => {
   const street = { geometry: { coordinates: [-87.8, 41.9] }, properties: { countrycode: "US", housenumber: "1", street: "Elm St", county: "Cook County", state: "Illinois" } };
   assert.strictEqual(usPlaces({ features: [town] })[0].area, "Oak Park, Illinois");
   assert.strictEqual(usPlaces({ features: [street] })[0].area, "Cook County, Illinois");
+});
+
+test("parseQuery: ZIP codes, house numbers, and plain names", () => {
+  assert.deepStrictEqual(parseQuery(" 60302 "), { zip: "60302", num: null, rest: "60302" });
+  assert.strictEqual(parseQuery("60302-1234").zip, "60302");
+  assert.deepStrictEqual(parseQuery("123B Main St, Springfield, IL"), { zip: null, num: "123b", rest: "Main St, Springfield, IL" });
+  assert.strictEqual(parseQuery("42nd Street, New York").num, null); // a street name, not a house number
+  assert.deepStrictEqual(parseQuery("Oak Park, IL"), { zip: null, num: null, rest: "Oak Park, IL" });
+});
+
+test("matchPlaces: exact house numbers only, no random houses for a town, ZIP areas for a ZIP", () => {
+  const f = (props, lon = -87.8, lat = 41.9) => ({ geometry: { coordinates: [lon, lat] }, properties: { countrycode: "US", state: "Illinois", ...props } });
+  const photon = { features: [
+    f({ type: "city", name: "Oak Park" }),
+    f({ type: "house", housenumber: "1115", street: "North Boulevard", city: "Oak Park" }),
+    f({ type: "house", housenumber: "123", street: "Main Street", city: "Springfield" }),
+    f({ type: "house", housenumber: "125", street: "Main Street", city: "Springfield" }),
+    f({ type: "street", name: "Main Street", city: "Springfield" }),
+    f({ type: "other", name: "60302", city: "Oak Park" }),
+    f({ type: "street", name: "60302", state: "Montana" }),
+    f({ type: "house", housenumber: "123", street: "David Street", city: "Springfield" }),
+    f({ type: "other", housenumber: "615", street: "Garfield Street", city: "Oak Park" }),
+    f({ type: "other", osm_key: "waterway", name: "Springfield Creek" }),
+  ] };
+  assert.deepStrictEqual(matchPlaces(photon, "Oak Park, IL").map((p) => p.label),
+    ["Oak Park, Illinois", "Main Street, Springfield, Illinois", "60302, Oak Park, Illinois", "60302, Montana"]);
+  assert.deepStrictEqual(matchPlaces(photon, "123 Main St, Springfield").map((p) => p.label), ["123 Main Street, Springfield, Illinois"]);
+  assert.deepStrictEqual(matchPlaces(photon, "124 Main St, Springfield"), []);
+  assert.deepStrictEqual(matchPlaces(photon, "60302").map((p) => p.label), ["60302, Oak Park, Illinois"]);
+  assert.deepStrictEqual(matchPlaces({}, "x"), []);
+  // The number must be on the typed street; partial street names match while typing.
+  assert.deepStrictEqual(matchPlaces(photon, "123 Mai").map((p) => p.label), ["123 Main Street, Springfield, Illinois"]);
+  assert.deepStrictEqual(matchPlaces(photon, "123 N Main Street").map((p) => p.label), ["123 Main Street, Springfield, Illinois"]);
+  // A town typed after the comma must match too.
+  assert.deepStrictEqual(matchPlaces(photon, "123 Main St, Springfield, IL").map((p) => p.label), ["123 Main Street, Springfield, Illinois"]);
+  assert.deepStrictEqual(matchPlaces(photon, "123 Main St, Durand, IL"), []);
+  assert.deepStrictEqual(matchPlaces(photon, "Anywhere, Montana").map((p) => p.label), ["60302, Montana"]);
+});
+
+test("openAround opens every folded section around a link target", () => {
+  const outer = { tagName: "DETAILS", open: false, parentElement: null };
+  const ul = { tagName: "UL", parentElement: outer };
+  const inner = { tagName: "DETAILS", open: false, parentElement: ul };
+  const li = { tagName: "LI", parentElement: inner };
+  openAround(li);
+  assert.strictEqual(inner.open, true);
+  assert.strictEqual(outer.open, true);
+  openAround(null); // no target: nothing happens
 });

@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, usPlaces, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, shareText, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
+/* global maplibregl, findNearby, describeDistance, matchPlaces, parseQuery, openAround, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, shareText, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
 // Page colors live in style.css and change with the theme, so read them fresh whenever they're needed.
@@ -413,7 +413,7 @@ function concernCard(r, span, lisa, place) {
   how.addEventListener("click", () => { $("concern-how").open = true; });
   note.append(how);
   c.append(note);
-  c.append(shareButton({ area: place.area, level, score, counts: place.counts, span, url: SITE_URL }));
+  c.append(shareButton({ area: place.area, level, score, url: SITE_URL }));
   return c;
 }
 
@@ -616,14 +616,24 @@ function showMessage(text) {
 }
 
 // Photon place search, biased toward the US; only US matches are kept.
-async function photon(q, limit, signal) {
-  const url = `https://photon.komoot.io/api/?limit=${limit}&lang=en&lat=39.5&lon=-98.35&q=${encodeURIComponent(q)}`;
+async function photon(q, limit, signal, layer) {
+  const only = layer ? `&layer=${layer}` : "";
+  const url = `https://photon.komoot.io/api/?limit=${limit}&lang=en&lat=39.5&lon=-98.35${only}&q=${encodeURIComponent(q)}`;
   const r = await fetch(url, { referrerPolicy: "no-referrer", signal });
   if (!r.ok) throw new Error(`search failed (${r.status})`);
   return r.json();
 }
+// Exact matches only (see matchPlaces). When nothing matches, ask again for streets only (without the house
+// number); a street found that way is marked approx, since a street is close enough for what's nearby.
+async function findPlaces(q, n, signal) {
+  const exact = matchPlaces(await photon(q, 15, signal), q, n);
+  if (exact.length) return exact;
+  const { num, rest } = parseQuery(q);
+  const streets = matchPlaces(await photon(rest, 10, signal, "street"), rest, n);
+  return num ? streets.map((p) => ({ ...p, approx: true })) : streets;
+}
 async function geocode(q) {
-  return pickUSPlace(await photon(q, 5, AbortSignal.timeout(8000)));
+  return (await findPlaces(q, 1, AbortSignal.timeout(8000)))[0] || null;
 }
 
 // ---- Suggestions while typing (an ARIA combobox) ----
@@ -665,6 +675,7 @@ function showSuggestions(places) {
     // Street (or place) first, then the town and state in a softer color.
     const [first, ...rest] = place.label.split(", ");
     li.append(el("span", first), el("span", rest.join(", "), "sub"));
+    if (place.approx) li.append(el("span", "Street only: that house number isn't in the map data", "sub approx"));
     li.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the box
     li.addEventListener("click", () => choose(place));
     sugList.append(li);
@@ -681,7 +692,7 @@ qBox.addEventListener("input", () => {
     if (sugAbort) sugAbort.abort();
     sugAbort = new AbortController();
     try {
-      const places = usPlaces(await photon(text, 10, sugAbort.signal), 5);
+      const places = await findPlaces(text, 5, sugAbort.signal);
       if (qBox.value.trim() === text && document.activeElement === qBox) showSuggestions(places);
     } catch { /* a newer keystroke cancelled it, or the service is slow: just no suggestions */ }
   }, 300);
@@ -711,6 +722,17 @@ $("search").addEventListener("submit", async (e) => {
     showMessage("The location search isn't responding right now. Try again in a minute, or use the map directly.");
   }
 });
+
+// Links to a section folded inside Learn more ("What to do", "What these mean") open it on the way there.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  const target = a && document.getElementById(a.getAttribute("href").slice(1));
+  if (target) openAround(target);
+});
+if (location.hash.length > 1) {
+  const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (target) { openAround(target); target.scrollIntoView(); }
+}
 
 $("locate").addEventListener("click", () => {
   if (!navigator.geolocation) return showMessage("Your browser can't share its location. Try typing an address instead.");
