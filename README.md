@@ -41,7 +41,7 @@ Zoomed out (below about zoom 7), places blend into one orange glow, weighted so 
 
 ### Written for everyone
 
-The page keeps each piece short, with the longer explanation folded under **Details** on every result card (a **Show all details** button opens them all for that search) and the background in **Learn more**. Map filters are four on/off boxes, all on by default: Confirmed, Likely, Closed places and Clusters (clusters show from zoom 6). Past years sit behind an **I lived there in the past** switch. **Share these results** opens the phone's share menu (or copies the text) with the town and state, level, score and nearby counts, never the street address; the page itself sends nothing. Text sizes are relative, so the browser's own text-size setting applies.
+The page keeps each piece short, with the longer explanation folded under **Details** on every result card (a **Show all details** button opens them all for that search) and the background in **Learn more**. As you type an address (3 letters or more), up to five US matches from Photon appear below the box; pick one with a tap or the arrow keys and Enter. Map filters are four on/off boxes, all on by default: Confirmed, Likely, Closed places and Clusters (clusters show from zoom 6). Past years sit behind an **I lived there in the past** switch. **Share these results** (a blue button with a share icon) opens the phone's share menu (or copies the text) with the town and state, level, score and nearby counts, never the street address; the page itself sends nothing. Text sizes are relative, so the browser's own text-size setting applies.
 
 ### Concern level
 

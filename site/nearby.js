@@ -35,15 +35,34 @@ function describeDistance(miles) {
 // Photon (photon.komoot.io) results -> { label, lat, lon } or null. US states and territories only
 // (Photon gives Puerto Rico, Guam and the others their own country codes).
 const US_CODES = new Set(["US", "PR", "GU", "VI", "AS", "MP"]);
-function pickUSPlace(photon) {
-  const f = (photon.features || []).find((x) => US_CODES.has((x.properties || {}).countrycode));
-  if (!f) return null;
+function toPlace(f) {
   const p = f.properties;
   const parts = [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street || p.name, p.city || p.county, p.state, p.postcode];
   const label = [...new Set(parts.filter(Boolean))].join(", ");
   // area: just the town and state, for sharing results without a street address.
-  const area = [...new Set([p.city || p.county || p.name, p.state].filter(Boolean))].join(", ");
+  // A street address has a city (or at least a county); a town result is itself the place.
+  const town = p.city || (p.street || p.housenumber ? p.county : p.name) || p.county;
+  const area = [...new Set([town, p.state].filter(Boolean))].join(", ");
   return { label, area, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+}
+
+// Up to n distinct US places from a Photon response, best match first (for suggestions while typing).
+function usPlaces(photon, n = 5) {
+  const out = [];
+  const seen = new Set();
+  for (const f of photon.features || []) {
+    if (!US_CODES.has((f.properties || {}).countrycode)) continue;
+    const place = toPlace(f);
+    if (!place.label || seen.has(place.label)) continue;
+    seen.add(place.label);
+    out.push(place);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+function pickUSPlace(photon) {
+  return usPlaces(photon, 1)[0] || null;
 }
 
 // 1-degree grid cells covering a circle; matches cell_key() in src/solventmap/air.py.
@@ -560,7 +579,7 @@ const STATE_KIND = {
 };
 
 if (typeof module !== "undefined") {
-  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
+  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, usPlaces, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
     recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, shareText, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
     CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };

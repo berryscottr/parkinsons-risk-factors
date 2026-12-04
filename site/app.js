@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, shareText, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, usPlaces, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, shareText, resolveTheme, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
 // Page colors live in style.css and change with the theme, so read them fresh whenever they're needed.
@@ -417,12 +417,37 @@ function concernCard(r, span, lisa, place) {
   return c;
 }
 
+// The usual share glyph (three linked dots), drawn inline so it follows the button's text color.
+function shareIcon() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  for (const [cx, cy] of [[18, 5], [6, 12], [18, 19]]) {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", "3");
+    c.setAttribute("fill", "currentColor");
+    svg.append(c);
+  }
+  for (const [x1, y1, x2, y2] of [[8.6, 10.5, 15.4, 6.5], [8.6, 13.5, 15.4, 17.5]]) {
+    const l = document.createElementNS(NS, "line");
+    l.setAttribute("x1", x1); l.setAttribute("y1", y1); l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+    svg.append(l);
+  }
+  return svg;
+}
+
 // Share: the phone's share menu where there is one, otherwise copy the text. Only the town goes in, never the street.
 const SITE_URL = location.origin + location.pathname;
 function shareButton(info) {
   const wrap = el("div");
-  const btn = el("button", "Share these results", "secondary share");
+  const btn = el("button", null, "share");
   btn.type = "button";
+  btn.append(shareIcon(), document.createTextNode("Share these results"));
   const done = el("p", null, "status share-done");
   done.setAttribute("role", "status");
   btn.addEventListener("click", async () => {
@@ -590,18 +615,92 @@ function showMessage(text) {
   box.replaceChildren(el("p", text, "summary"));
 }
 
-async function geocode(q) {
-  // Bias toward the US; we still keep only US matches.
-  const url = `https://photon.komoot.io/api/?limit=5&lang=en&lat=39.5&lon=-98.35&q=${encodeURIComponent(q)}`;
-  const r = await fetch(url, { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000) });
+// Photon place search, biased toward the US; only US matches are kept.
+async function photon(q, limit, signal) {
+  const url = `https://photon.komoot.io/api/?limit=${limit}&lang=en&lat=39.5&lon=-98.35&q=${encodeURIComponent(q)}`;
+  const r = await fetch(url, { referrerPolicy: "no-referrer", signal });
   if (!r.ok) throw new Error(`search failed (${r.status})`);
-  return pickUSPlace(await r.json());
+  return r.json();
 }
+async function geocode(q) {
+  return pickUSPlace(await photon(q, 5, AbortSignal.timeout(8000)));
+}
+
+// ---- Suggestions while typing (an ARIA combobox) ----
+// One request after a short pause in typing, at least 3 characters, and the previous request is cancelled.
+const qBox = $("q");
+const sugList = $("suggestions");
+let sugPlaces = [];
+let sugActive = -1;
+let sugTimer = null;
+let sugAbort = null;
+function hideSuggestions() {
+  sugList.hidden = true;
+  sugList.replaceChildren();
+  sugPlaces = [];
+  sugActive = -1;
+  qBox.setAttribute("aria-expanded", "false");
+  qBox.removeAttribute("aria-activedescendant");
+}
+function markActive(i) {
+  sugActive = i;
+  [...sugList.children].forEach((li, j) => li.setAttribute("aria-selected", String(j === i)));
+  if (i >= 0) qBox.setAttribute("aria-activedescendant", `sug-${i}`);
+  else qBox.removeAttribute("aria-activedescendant");
+}
+function choose(place) {
+  qBox.value = place.label;
+  hideSuggestions();
+  dataReady.then(() => showPlace(place));
+}
+function showSuggestions(places) {
+  sugPlaces = places;
+  sugList.replaceChildren();
+  if (!places.length) return hideSuggestions();
+  places.forEach((place, i) => {
+    const li = el("li");
+    li.id = `sug-${i}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", "false");
+    // Street (or place) first, then the town and state in a softer color.
+    const [first, ...rest] = place.label.split(", ");
+    li.append(el("span", first), el("span", rest.join(", "), "sub"));
+    li.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the box
+    li.addEventListener("click", () => choose(place));
+    sugList.append(li);
+  });
+  sugList.hidden = false;
+  qBox.setAttribute("aria-expanded", "true");
+  sugActive = -1;
+}
+qBox.addEventListener("input", () => {
+  clearTimeout(sugTimer);
+  const text = qBox.value.trim();
+  if (text.length < 3) return hideSuggestions();
+  sugTimer = setTimeout(async () => {
+    if (sugAbort) sugAbort.abort();
+    sugAbort = new AbortController();
+    try {
+      const places = usPlaces(await photon(text, 10, sugAbort.signal), 5);
+      if (qBox.value.trim() === text && document.activeElement === qBox) showSuggestions(places);
+    } catch { /* a newer keystroke cancelled it, or the service is slow: just no suggestions */ }
+  }, 300);
+});
+qBox.addEventListener("keydown", (e) => {
+  if (sugList.hidden) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); markActive((sugActive + 1) % sugPlaces.length); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); markActive(sugActive <= 0 ? sugPlaces.length - 1 : sugActive - 1); }
+  else if (e.key === "Enter" && sugActive >= 0) { e.preventDefault(); choose(sugPlaces[sugActive]); }
+  else if (e.key === "Escape") hideSuggestions();
+});
+qBox.addEventListener("blur", () => setTimeout(hideSuggestions, 150));
 
 $("search").addEventListener("submit", async (e) => {
   e.preventDefault();
   const q = $("q").value.trim();
   if (!q) return;
+  clearTimeout(sugTimer);
+  hideSuggestions();
   showMessage("Searching…");
   try {
     await dataReady;
