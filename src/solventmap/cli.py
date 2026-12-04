@@ -14,7 +14,7 @@ from pathlib import Path
 
 import requests
 
-from . import air, geo, superfund, tri, water
+from . import air, geo, states, superfund, tri, water
 
 SUPERFUND_COC_URL = "https://semspub.epa.gov/src/document/HQ/406315"
 GAZETTEER_TRACTS_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_tracts_national.zip"
@@ -60,6 +60,7 @@ def fetch(data: Path, years: list[int], force: bool) -> None:
     if force or not dest.exists():
         print("Drinking water violations (about 560 MB) ...", flush=True)
         _download(water.URL, dest)
+    states.fetch(data / "raw" / "states", force, _download)
 
 
 def build(data: Path, out: Path) -> dict:
@@ -77,6 +78,7 @@ def build(data: Path, out: Path) -> dict:
     points = air.read_tract_points(data / "raw" / "census" / "2020_Gaz_tracts_national.zip")
     air_stats = air.write_cells(tracts, points, out / "air")
     water_stats = water.build(data / "raw" / "sdwa" / "SDWA_latest_downloads.zip", out / "water_by_county.json")
+    state_stats = states.build(data / "raw" / "states", out)
 
     meta = {
         "built": date.today().isoformat(),
@@ -86,6 +88,7 @@ def build(data: Path, out: Path) -> dict:
         "air_year": 2020,
         **air_stats,
         **water_stats,
+        **state_stats,
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta

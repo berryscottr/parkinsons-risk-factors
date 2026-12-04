@@ -1,11 +1,12 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
 const C2 = css.getPropertyValue("--series-2").trim();
+const C3 = css.getPropertyValue("--series-3").trim();
 const SURFACE = css.getPropertyValue("--surface-1").trim();
-const COLORS = { tri: C1, sf: C2 };
+const COLORS = { tri: C1, sf: C2, st: C3 };
 const SHOW_FIRST = 12;
 
 const map = new maplibregl.Map({
@@ -59,7 +60,53 @@ function sfPopup(p) {
   line(box, "EPA ID", p.epa_id);
   return box;
 }
-const POPUP = { tri: triPopup, sf: sfPopup };
+// State records: California cleanup cases, New Jersey urgent cases, North Carolina dry cleaners.
+const STATE_KIND = {
+  cleanup: (p) => `A ${STATE_NAMES[p.state]} cleanup case that lists ${chemWords(p.chems)} as a possible contaminant.`,
+  urgent: (p) => p.drinking_water
+    ? `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} in a drinking water well here as an urgent case.`
+    : `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} vapor getting into a building here as an urgent case.`,
+  dry_cleaner: (p) => `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent (usually PCE).`,
+};
+function stateStatus(p) {
+  if (p.kind === "urgent") return p.open ? "Still being addressed, per the state's records." : "The state lists the building or well as addressed.";
+  if (p.kind === "dry_cleaner") return `Status: ${p.status.toLowerCase()}.`;
+  return `Status: ${p.status}.`;
+}
+function stateNotes(p) {
+  const notes = [];
+  if (p.kind === "cleanup" && p.indoor_air) notes.push("Indoor air is listed as a concern, which means vapor getting into buildings.");
+  else if (p.kind === "cleanup" && p.vapor) notes.push("Soil vapor is listed as a concern; vapor can move into nearby buildings.");
+  if (p.kind === "cleanup" && p.drinking_water) notes.push("Groundwater used for drinking water is listed as a concern.");
+  return notes;
+}
+function recordLink(p) {
+  const a = el("a", p.state === "CA" ? "State record" : "About this state program");
+  a.href = p.url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+function stPopup(p) {
+  const box = el("div");
+  box.append(el("h3", p.name || "Unnamed site"));
+  line(box, "Where", `${p.city || ""}, ${p.state}`);
+  box.append(el("p", STATE_KIND[p.kind](p)));
+  box.append(el("p", stateStatus(p)));
+  for (const n of stateNotes(p)) box.append(el("p", n));
+  box.append(recordLink(p));
+  return box;
+}
+const POPUP = { tri: triPopup, sf: sfPopup, st: stPopup };
+
+function plumePopup(p) {
+  const box = el("div");
+  box.append(el("h3", "Mapped groundwater contamination"));
+  box.append(el("p", `New Jersey has mapped groundwater here with ${chemWords(p.chems)} above state standards.`));
+  if (p.name) line(box, "Source", p.name);
+  if (p.since) line(box, "Mapped since", String(p.since));
+  return box;
+}
 
 // Plain-language card for the results list.
 function card(item) {
@@ -68,7 +115,7 @@ function card(item) {
   const h = el("h3");
   const dot = el("span", null, "dot");
   dot.style.background = COLORS[item.kind];
-  h.append(dot, document.createTextNode(p.name));
+  h.append(dot, document.createTextNode(p.name || "Unnamed site"));
   li.append(h, el("p", `${describeDistance(item.miles)} · ${p.city || ""}, ${p.state || ""}`, "dist"));
   if (item.kind === "tri") {
     const lbs = (p.tce_air_lbs_last || 0) + (p.pce_air_lbs_last || 0);
@@ -78,6 +125,13 @@ function card(item) {
       : `A facility that reported ${chemWords(p.chems)} to EPA, with no air release in ${p.last_year}` +
         (total > 0 ? ` (${pounds(total)} since ${p.first_year}).` : ".")));
     li.append(el("p", p.active ? "Still reporting as of the latest data." : `Hasn't reported since ${p.last_year}.`, "status"));
+  } else if (item.kind === "st") {
+    li.append(el("p", STATE_KIND[p.kind](p)));
+    li.append(el("p", stateStatus(p), "status"));
+    for (const n of stateNotes(p)) li.append(el("p", n, "status"));
+    const link = el("p", null, "status");
+    link.append(recordLink(p));
+    li.append(link);
   } else {
     li.append(el("p", `A Superfund cleanup site where EPA found ${chemWords(p.chems)} in ${list(p.media).join(", ").toLowerCase()}.`));
     if (p.vapor) li.append(el("p", "EPA's records list soil gas, air or buildings, which means vapor getting into buildings was a concern here.", "status"));
@@ -164,16 +218,39 @@ function waterCard(entry, fips) {
   return c;
 }
 
+function plumeCard(areas) {
+  const c = el("div", null, "card area-card plume-card");
+  c.append(el("h3", "Groundwater under this spot"));
+  const chems = [...new Set(areas.flatMap((a) => list(a.chems)))].sort();
+  c.append(el("p", `This location is inside ${areas.length === 1 ? "an area" : `${areas.length} areas`} where New Jersey has ` +
+    `mapped groundwater with ${chems.join(" and ")} above state standards. The state restricts using that groundwater ` +
+    "for drinking until it's cleaned up."));
+  const names = areas.map((a) => a.name).filter(Boolean).slice(0, 3);
+  if (names.length) c.append(el("p", `Traced to: ${names.join("; ")}.`, "status"));
+  c.append(el("p", "Public water is tested separately (see Drinking water). If you have a private well, test it. " +
+    "If the groundwater is shallow, solvent vapor can also rise into basements; ask the NJ DEP whether vapor was checked nearby.", "status"));
+  return c;
+}
+
+let plumesPromise = null;
+function plumesAt(place) {
+  // Only New Jersey has mapped plumes so far; skip the download elsewhere.
+  if (place.lat < 38.8 || place.lat > 41.4 || place.lon < -75.6 || place.lon > -73.8) return Promise.resolve([]);
+  plumesPromise = plumesPromise || fetch("data/nj_plumes.geojson").then((r) => r.json());
+  return plumesPromise.then((fc) => areasAt(fc, place.lat, place.lon));
+}
+
 async function fillArea(slot, place) {
   try {
-    const [rows, waterByCounty] = await Promise.all([
+    const [rows, waterByCounty, plumes] = await Promise.all([
       Promise.all(cellsAround(place.lat, place.lon, 25).map(loadCell)).then((r) => r.flat()),
       loadWater(),
+      plumesAt(place).catch(() => []),
     ]);
     if (lastPlace !== place) return; // a newer search replaced this one
     const tract = nearestTract(rows, place.lat, place.lon);
     const entry = tract ? waterByCounty[tract.county] : null;
-    slot.replaceChildren(airCard(tract), waterCard(entry, tract && tract.county));
+    slot.replaceChildren(...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract), waterCard(entry, tract && tract.county));
   } catch {
     slot.replaceChildren(el("p", "Couldn't load the air and water details. Try the search again.", "status"));
   }
@@ -208,15 +285,19 @@ function showPlace(place) {
   fillArea(area, place);
   box.append(el("h3", `Places within ${miles} mile${miles > 1 ? "s" : ""}`, "places-title"));
   const nTri = found.filter((x) => x.kind === "tri").length;
-  const nSf = found.length - nTri;
+  const nSf = found.filter((x) => x.kind === "sf").length;
+  const nSt = found.filter((x) => x.kind === "st").length;
   if (!found.length) {
-    box.append(el("p", `No EPA-listed TCE/PCE facilities or Superfund sites within ${miles} mile${miles > 1 ? "s" : ""}.`, "summary"));
-    box.append(el("p", "This map doesn't cover everything yet: state cleanup sites and former dry cleaners are still to come. Try a larger distance."));
+    box.append(el("p", `No TCE/PCE facilities, Superfund sites or state records on this map within ${miles} mile${miles > 1 ? "s" : ""}.`, "summary"));
+    box.append(el("p", "This map doesn't cover everything: state records are only included for California, New Jersey and " +
+      "North Carolina so far, and most former dry cleaners aren't in any database. Try a larger distance."));
   } else {
     const parts = [];
     if (nTri) parts.push(`${nTri} ${nTri === 1 ? "facility" : "facilities"} that reported air releases`);
     if (nSf) parts.push(`${nSf} Superfund ${nSf === 1 ? "site" : "sites"}`);
-    box.append(el("p", `Within ${miles} mile${miles > 1 ? "s" : ""}: ${parts.join(" and ")}. Being near one doesn't mean you were exposed. Each entry says what it is and what you can check.`, "summary"));
+    if (nSt) parts.push(`${nSt} state ${nSt === 1 ? "record" : "records"}`);
+    const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+    box.append(el("p", `Within ${miles} mile${miles > 1 ? "s" : ""}: ${joined}. Being near one doesn't mean you were exposed. Each entry says what it is and what you can check.`, "summary"));
     const ol = el("ol");
     found.slice(0, SHOW_FIRST).forEach((x) => ol.append(card(x)));
     box.append(ol);
@@ -285,21 +366,23 @@ $("radius").addEventListener("change", () => { if (lastPlace) showPlace(lastPlac
 
 // Load the site data right away, independent of the basemap, so search works even if tiles are slow.
 const dataReady = Promise.all(
-  ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/meta.json"].map((u) => fetch(u).then((r) => r.json()))
-).then(([tri, sf, meta]) => {
+  ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/state_sites.geojson", "data/meta.json"]
+    .map((u) => fetch(u).then((r) => r.json()))
+).then(([tri, sf, st, meta]) => {
   for (const f of tri.features) {
     const p = f.properties;
     p.air_total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
   }
-  data = { tri, sf };
+  data = { tri, sf, st };
   $("meta").textContent =
     `${fmt.format(meta.tri_facilities)} facilities (EPA data ${meta.tri_years[0]}–${meta.tri_years[1]}) and ` +
-    `${fmt.format(meta.superfund_sites)} Superfund sites. Updated ${meta.built}.`;
+    `${fmt.format(meta.superfund_sites)} Superfund sites, plus ${fmt.format(meta.state_sites)} state records ` +
+    `(California, New Jersey, North Carolina). Updated ${meta.built}.`;
   return data;
 });
 
 map.on("load", async () => {
-  const { tri, sf } = await dataReady;
+  const { tri, sf, st } = await dataReady;
 
   // If someone searched before the basemap finished loading, draw their circle now.
   const ring = lastPlace ? circle(lastPlace.lon, lastPlace.lat, Number($("radius").value)) : null;
@@ -307,6 +390,22 @@ map.on("load", async () => {
   map.addLayer({ id: "radius-fill", type: "fill", source: "radius", paint: { "fill-color": "#191919", "fill-opacity": 0.05 } });
   map.addLayer({ id: "radius-line", type: "line", source: "radius", paint: { "line-color": "#191919", "line-width": 1.5, "line-dasharray": [2, 2] } });
 
+  // New Jersey groundwater plumes: drawn faintly under the points, fetched once the map is up.
+  map.addSource("plumes", { type: "geojson", data: "data/nj_plumes.geojson" });
+  map.addLayer({ id: "plumes", type: "fill", source: "plumes", minzoom: 7, paint: { "fill-color": C3, "fill-opacity": 0.18 } });
+  map.addLayer({ id: "plumes-line", type: "line", source: "plumes", minzoom: 7, paint: { "line-color": C3, "line-width": 1 } });
+
+  map.addSource("st", { type: "geojson", data: st });
+  map.addLayer({
+    id: "st", type: "circle", source: "st",
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 2.5, 10, 7],
+      "circle-color": C3,
+      "circle-stroke-color": SURFACE,
+      "circle-stroke-width": 1,
+      "circle-opacity": ["case", ["get", "open"], 0.9, 0.45],
+    },
+  });
   map.addSource("sf", { type: "geojson", data: sf });
   map.addSource("tri", { type: "geojson", data: tri });
   map.addLayer({
@@ -333,15 +432,17 @@ map.on("load", async () => {
 
   // One handler for both layers so overlapping dots show the topmost one.
   map.on("click", (e) => {
-    const layers = ["tri", "sf"].filter((id) => map.getLayoutProperty(id, "visibility") !== "none");
+    const layers = ["tri", "sf", "st"].filter((id) => map.getLayoutProperty(id, "visibility") !== "none");
     const [top] = map.queryRenderedFeatures(
       [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], // a little slack for fingers
       { layers }
     );
-    if (!top) return;
-    popup.setLngLat(e.lngLat).setDOMContent(POPUP[top.layer.id](top.properties)).addTo(map);
+    if (top) return popup.setLngLat(e.lngLat).setDOMContent(POPUP[top.layer.id](top.properties)).addTo(map);
+    if (map.getLayoutProperty("plumes", "visibility") === "none") return;
+    const [plume] = map.queryRenderedFeatures(e.point, { layers: ["plumes"] });
+    if (plume) popup.setLngLat(e.lngLat).setDOMContent(plumePopup(plume.properties)).addTo(map);
   });
-  for (const layer of ["tri", "sf"]) {
+  for (const layer of ["tri", "sf", "st"]) {
     map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
     map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
   }
@@ -349,6 +450,7 @@ map.on("load", async () => {
   const vis = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   $("show-tri").addEventListener("change", (e) => vis("tri", e.target.checked));
   $("show-sf").addEventListener("change", (e) => vis("sf", e.target.checked));
+  $("show-st").addEventListener("change", (e) => ["st", "plumes", "plumes-line"].forEach((id) => vis(id, e.target.checked)));
   $("active-only").addEventListener("change", (e) =>
     map.setFilter("tri", e.target.checked ? ["==", ["get", "active"], true] : null));
 });

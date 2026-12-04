@@ -17,9 +17,12 @@
 - [ ] Show the water system that serves an address, not just the county (needs service-area boundaries; some states publish them)
 
 ## Phase 2: pilot states
-- California: drinking water lab results since 1978 (State Water Board EDT library), GeoTracker groundwater results, DTSC EnviroStor
-- New Jersey: Known Contaminated Sites List, Currently Known Extent groundwater polygons, Immediate Environmental Concern (vapor intrusion) layer
-- North Carolina: Dry-Cleaning Solvent Cleanup Act sites, including historical dry cleaner locations
+- [x] California: GeoTracker cleanup cases that list TCE or PCE (open and closed; soil vapor, indoor air and drinking water flags)
+- [x] New Jersey: Immediate Environmental Concern cases naming TCE or PCE; Classification Exception Area groundwater polygons, with an "over a mapped plume" check in search
+- [x] North Carolina: Dry-Cleaning Solvent Cleanup Act sites confirmed contaminated
+- [ ] California: drinking water lab results since 1978 (State Water Board EDT library), DTSC EnviroStor
+- [ ] New Jersey: Known Contaminated Sites List (needs a contaminant field to filter on)
+- [ ] Decide whether to show dry cleaners with no known contamination (NJ and NC historical lists); they could train the phase 3 model instead
 
 ## Phase 3: data science
 - Merge duplicate sites across federal and state lists

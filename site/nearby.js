@@ -90,6 +90,28 @@ function countyLabel(fips, name) {
   return `${name} County`;
 }
 
+// Ray casting: is [lon, lat] inside a GeoJSON Polygon or MultiPolygon (holes respected)?
+function inRing(ring, lon, lat) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function inPolygon(geometry, lon, lat) {
+  const polys = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  return polys.some(([outer, ...holes]) => inRing(outer, lon, lat) && !holes.some((h) => inRing(h, lon, lat)));
+}
+// Properties of every polygon in fc that contains the point.
+function areasAt(fc, lat, lon) {
+  return fc.features.filter((f) => f.geometry && inPolygon(f.geometry, lon, lat)).map((f) => f.properties);
+}
+
+const STATE_NAMES = { CA: "California", NJ: "New Jersey", NC: "North Carolina" };
+
 if (typeof module !== "undefined") {
-  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel };
+  module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
+    countyLabel, inPolygon, areasAt, STATE_NAMES };
 }
