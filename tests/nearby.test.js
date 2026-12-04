@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-  statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText,
+  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, statusDuring, historyText, duringText,
   airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
@@ -299,4 +299,22 @@ test("years lived use what was active then", () => {
   const now = concernPoints({ nearby: [near("tri", 0.3, plant)], latest: 2024 });
   assert.ok(then.total > now.total * 3, `${then.total} vs ${now.total}`);
   assert.strictEqual(then.top[0].status, "active");
+});
+
+test("heatWeight: active confirmed places glow most; closed and likely ones glow less; big factories more", () => {
+  const active = { status: "active", r: 6 };
+  assert.strictEqual(heatWeight("st", active, "confirmed"), 1);
+  assert.ok(heatWeight("st", active, "likely") < heatWeight("st", active, "confirmed"));
+  assert.ok(heatWeight("st", { status: "past", r: 2.5 }, "confirmed") < heatWeight("st", { status: "unknown", r: 4 }, "confirmed"));
+  assert.strictEqual(heatWeight("tri", { status: "active", r: 22 }, "confirmed"), 3); // capped
+  assert.strictEqual(heatWeight("tri", { status: "active", r: 1 }, "confirmed"), 0.5); // floored
+  assert.strictEqual(heatWeight("tri", { status: "past", r: 2.5 }, "confirmed"), 0.12); // size counts only while active
+});
+
+test("lisaKind: looks a tract up in the LISA results", () => {
+  const lisa = { cluster: [["17031010100", 41.9, -87.6]], outlier: [["06037101110", 34.2, -118.2]] };
+  assert.strictEqual(lisaKind(lisa, "17031010100"), "cluster");
+  assert.strictEqual(lisaKind(lisa, "06037101110"), "outlier");
+  assert.strictEqual(lisaKind(lisa, "36061000100"), null);
+  assert.strictEqual(lisaKind(null, "17031010100"), null);
 });
