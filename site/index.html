@@ -21,9 +21,8 @@
     <label><input type="radio" name="theme" value="dark"> Dark</label>
   </fieldset>
   <h1>Parkinson's Risk Factor Map</h1>
-  <p class="lede">Two industrial solvents, TCE and PCE, are linked to a higher risk of Parkinson's disease. Search where you live
-  now, or anywhere you've lived, to see which places nearby records connect to them, for how long, and what you can do.
-  The map shows records, not anyone's personal risk.</p>
+  <p class="lede">Two solvents, TCE and PCE, are linked to Parkinson's disease. Search any address to see what public records
+  show nearby, and what you can do.</p>
 </header>
 
 <form id="search" class="search" role="search" autocomplete="off">
@@ -39,52 +38,47 @@
       <option value="10">10 miles</option>
     </select>
   </label>
-  <fieldset class="lived">
-    <legend>Lived there in the past? Add the years (optional)</legend>
+  <label class="switch"><input type="checkbox" id="use-years" role="switch"> <span>I lived there in the past</span></label>
+  <fieldset class="lived" id="years" hidden>
+    <legend class="visually-hidden">Years you lived there</legend>
     <label>From <input id="from" type="number" inputmode="numeric" min="1900" max="2100" placeholder="1975"></label>
     <label>to <input id="to" type="number" inputmode="numeric" min="1900" max="2100" placeholder="1990"></label>
   </fieldset>
 </form>
-<p class="privacy">Your search is sent to <a href="https://photon.komoot.io">Photon</a>, a free map search, to find the location. This site doesn't save or share it.</p>
+<p class="privacy">Your search goes to <a href="https://photon.komoot.io">Photon</a> to find the place. Nothing is saved.</p>
 
 <section id="results" aria-live="polite"></section>
 
 <div class="map-wrap">
   <div id="map" role="region" aria-label="Map of places linked to TCE and PCE"></div>
-  <div class="legend" aria-label="Map key">
+  <fieldset class="legend">
+    <legend class="visually-hidden">Show on the map</legend>
     <label class="toggle"><input type="checkbox" id="show-confirmed" checked>
-      <span class="swatch confirmed" aria-hidden="true"></span> <span><strong>Confirmed</strong>: records name TCE or PCE here</span></label>
+      <span class="swatch confirmed" aria-hidden="true"></span> Confirmed</label>
     <label class="toggle"><input type="checkbox" id="show-likely" checked>
-      <span class="swatch likely" aria-hidden="true"></span> <span><strong>Likely</strong>: records point to TCE or PCE here but don't confirm it</span></label>
-    <label class="toggle"><input type="checkbox" id="only-current"> Hide places closed by then</label>
-    <label class="toggle"><input type="checkbox" id="show-lisa">
-      <span class="swatch lisa" aria-hidden="true"></span> <span><strong>Clusters</strong>: neighborhoods where higher scores
-      group together today (a LISA test)</span></label>
-  </div>
+      <span class="swatch likely" aria-hidden="true"></span> Likely</label>
+    <label class="toggle"><input type="checkbox" id="show-closed" checked>
+      <span class="swatch closed" aria-hidden="true"></span> Closed places</label>
+    <label class="toggle"><input type="checkbox" id="show-lisa" checked>
+      <span class="swatch lisa" aria-hidden="true"></span> Clusters</label>
+    <a class="legend-help" href="#map-key">What these mean</a>
+  </fieldset>
   <div class="timeline">
-    <label for="year">Show the map as of <output id="year-out" for="year">now</output></label>
+    <label for="year">Year shown: <output id="year-out" for="year">now</output></label>
     <input id="year" type="range" min="1970" max="2024" step="1" value="2024">
     <div class="ticks" aria-hidden="true"><span>1970</span><span>1987</span><span>2000</span><span>now</span></div>
   </div>
-  <p class="legend-note" id="legend-note">Bigger dots: more pounds released into the air so far (factories), or more years as an open
-  cleanup case. Small, faded dots: stopped or cleaned up by the year shown. Faded full-size dots: the records don't cover that
-  year. Shaded areas: mapped groundwater contamination (New Jersey). Zoomed out, the dots blend into a glow where records
-  cluster; states publish different amounts, so a quiet state may just have fewer records online. Zoom in and tap any dot for details.</p>
+  <p class="legend-note">Bigger dots: more released, or open longer. Tap a dot for details.</p>
 </div>
 <p class="meta" id="meta"></p>
 
 <section id="start-here" class="start">
   <h2>Start here if you're worried</h2>
   <ul>
-    <li><strong>A dot near you is a reason to ask questions, not a diagnosis.</strong> These records show where the chemicals were used,
-      released or found. They don't show whether any reached your home or your body.</li>
-    <li><strong>Parkinson's has many causes.</strong> Age and genes matter, and so do other exposures. Studies find a higher risk with TCE,
-      but most people in those studies did not get Parkinson's, exposed or not.</li>
-    <li><strong>Time matters, and so does the past.</strong> Parkinson's develops over decades, so where you lived years ago can matter
-      as much as where you live now. Add the years you lived somewhere to see what records show for that time. Records rarely go
-      back before the 1980s, so earlier years are often blank.</li>
-    <li><strong>There are simple things you can check.</strong> Your water report, a well test if you have a well, and a call to your state
-      environmental agency if you live near a contaminated site. <a href="#what-to-do">What to do</a> walks through each one.</li>
+    <li><strong>A dot near you is a reason to ask questions, not a diagnosis.</strong> Records can't show what reached you.</li>
+    <li><strong>Parkinson's has many causes.</strong> Most people exposed to these solvents never get it.</li>
+    <li><strong>Past homes matter too.</strong> Turn on "I lived there in the past" to see the years you were there.</li>
+    <li><strong>You can check a few simple things.</strong> <a href="#what-to-do">What to do</a> lists them.</li>
   </ul>
 </section>
 
@@ -224,14 +218,21 @@
     </ul>
   </details>
 
-  <details>
-    <summary>What this map includes, and what it misses</summary>
+  <details id="map-key">
+    <summary>What the map shows, and what it misses</summary>
     <ul>
       <li><strong>Confirmed:</strong> places where a government record names TCE or PCE at that site. That means factories
         that report using or releasing them to EPA, and cleanup sites where EPA or a state lists them as contaminants.</li>
       <li><strong>Likely:</strong> places where records point to TCE or PCE but don't confirm it: dry cleaners with solvent
         contamination (most used PCE), sites listed for a chemical group that includes TCE and PCE, and cleanup sites where the
         state lists them only as possible.</li>
+      <li><strong>Closed places:</strong> stopped reporting or cleaned up by the year shown; they show small and faded. Faded
+        full-size dots mean the records don't cover that year.</li>
+      <li><strong>Clusters</strong> (gray shading): areas where higher concern scores group together, more than chance would
+        explain. They show once you zoom in to a region. See <a href="#concern-how">How the concern level works</a>.</li>
+      <li><strong>Shaded areas</strong> (aqua): mapped groundwater contamination, in New Jersey for now.</li>
+      <li><strong>Zoomed out</strong>, the dots blend into a glow where records cluster. States publish very different amounts,
+        so a quiet state may just have fewer records online.</li>
       <li><strong>Outdoor air and drinking water:</strong> when you search, we also show EPA's estimate of TCE and PCE in your
         area's outdoor air and any public water systems in your county that went over the legal limit.</li>
       <li><strong>Over time:</strong> dots grow with what the records show over the years. A factory's dot grows with the pounds
@@ -240,7 +241,7 @@
         plant that ran for generations. Move the year slider to see the map as it was. Many state records give no dates, and
         those show faded in past years.</li>
       <li><strong>One dot per site:</strong> large sites, such as military bases or long underground plumes, can reach well beyond
-        their dot.</li>
+        their dot, so distances are to one point per site.</li>
       <li><strong>What's missing:</strong> most states don't publish which chemicals were found at each cleanup site, and most
         dry cleaners closed long before anyone kept lists. When you search in a state we can't cover yet, the results say so.
         No dot near you doesn't mean nothing is there.</li>

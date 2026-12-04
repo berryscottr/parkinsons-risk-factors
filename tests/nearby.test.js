@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
+  statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, shareText, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
@@ -38,7 +38,7 @@ test("pickUSPlace ignores non-US matches", () => {
       pt(-95.55, 33.66, { countrycode: "US", name: "Paris", city: "Paris", state: "Texas", postcode: "75460" }),
     ],
   };
-  assert.deepStrictEqual(pickUSPlace(photon), { label: "Paris, Texas, 75460", lat: 33.66, lon: -95.55 });
+  assert.deepStrictEqual(pickUSPlace(photon), { label: "Paris, Texas, 75460", area: "Paris, Texas", lat: 33.66, lon: -95.55 });
   assert.strictEqual(pickUSPlace({ features: [] }), null);
 });
 
@@ -354,4 +354,19 @@ test("recolorBasemap: swaps colors and keeps everything else", () => {
   assert.deepStrictEqual(out.layers[1].paint, { "fill-color": BASEMAP.dark.water, "fill-opacity": 0.5 });
   assert.strictEqual(out.layers[2], style.layers[2]);
   assert.strictEqual(style.layers[0].paint["background-color"], "#fff"); // the input is untouched
+});
+
+test("shareText: town, level and counts, never more than 99, with a plain ask", () => {
+  const m = shareText({ area: "Oak Park, Illinois", level: "moderate", score: 94, counts: { confirmed: 3, likely: 5, miles: 1 },
+    span: null, url: "https://example.org/map/" });
+  assert.strictEqual(m.url, "https://example.org/map/");
+  assert.match(m.text, /^Parkinson's Risk Factor Map, Oak Park, Illinois:/);
+  assert.match(m.text, /Concern level: Moderate \(score 94 of 100\)\./);
+  assert.match(m.text, /within 1 mile: 3 confirmed, 5 likely\./);
+  assert.match(m.text, /not a chance of getting Parkinson's/);
+  const past = shareText({ area: "", level: "critical", score: 100, counts: { confirmed: 0, likely: 0, miles: 5 },
+    span: { from: 1975, to: 1990 }, url: "u" });
+  assert.match(past.text, /^Parkinson's Risk Factor Map, my area \(1975-1990\):/);
+  assert.match(past.text, /score 99 of 100/);
+  assert.match(past.text, /No places with TCE or PCE on the map within 5 miles\./);
 });
