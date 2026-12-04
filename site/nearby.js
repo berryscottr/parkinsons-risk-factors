@@ -214,6 +214,64 @@ function lisaKind(lisa, geoid) {
   return lisa._index.get(geoid) || null;
 }
 
+// Basemap palettes, applied over OpenFreeMap's positron layers. Our own mid-tone colors: neutral land, muted blue
+// water, parks barely green (orange and green are hard to tell apart for many people), and slate rather than black
+// at night. The land stays quiet and low in chroma so the orange data marks carry the color.
+const BASEMAP = {
+  light: {
+    land: "#ebe9e4", residential: "#e5e2dc", park: "#d9e3cf", wood: "#d6e0cc", ice: "#f5f6f6",
+    water: "#aac6dd", building: "#dcd8d0", buildingLine: "#cdc8bf", aeroway: "#f3f2ef",
+    path: "#f6f5f2", minor: "#ffffff", major: "#ffffff", motorway: "#fdfcfa", casing: "#cbc6bc", rail: "#c6c1b8",
+    boundary: "#9a968f", label: "#3c4043", labelMinor: "#6b6b6b", labelHalo: "#ffffff", waterLabel: "#3f6a94",
+  },
+  dark: {
+    land: "#2c3440", residential: "#2f3743", park: "#2f3d3b", wood: "#2e3c3a", ice: "#38424e",
+    water: "#1c2532", building: "#353e4b", buildingLine: "#3e4856", aeroway: "#333c48",
+    path: "#353e4b", minor: "#3c4553", major: "#4a5465", motorway: "#59647a", casing: "#2c3440", rail: "#46505e",
+    boundary: "#6d7887", label: "#d3d9e1", labelMinor: "#99a3b0", labelHalo: "#2c3440", waterLabel: "#88a4c6",
+  },
+};
+const BASEMAP_ROLES = [
+  [/^background$/, { "background-color": "land" }],
+  [/^park$/, { "fill-color": "park" }],
+  [/^landcover_wood$/, { "fill-color": "wood" }],
+  [/^landcover_(ice_shelf|glacier)$/, { "fill-color": "ice" }],
+  [/^landuse_residential$/, { "fill-color": "residential" }],
+  [/^water$/, { "fill-color": "water" }],
+  [/^waterway$/, { "line-color": "water" }],
+  [/^building$/, { "fill-color": "building", "fill-outline-color": "buildingLine" }],
+  [/^aeroway-area$/, { "fill-color": "aeroway" }],
+  [/^aeroway-(taxiway|runway|runway-casing)$/, { "line-color": "aeroway" }],
+  [/^road_area_pier$/, { "fill-color": "land" }],
+  [/^road_pier$/, { "line-color": "land" }],
+  [/^highway_path$/, { "line-color": "path" }],
+  [/^highway_minor$/, { "line-color": "minor" }],
+  [/_casing$/, { "line-color": "casing" }],
+  [/^highway_major_(inner|subtle)$/, { "line-color": "major" }],
+  [/^(tunnel_)?highway_motorway_(bridge_)?(inner|subtle)$|^tunnel_motorway_inner$/, { "line-color": "motorway" }],
+  [/^railway(_transit|_service)?$/, { "line-color": "rail" }],
+  [/^railway.*_dashline$/, { "line-color": "land" }],
+  [/^boundary_/, { "line-color": "boundary" }],
+  [/^water(way_line|_name_(point|line))_label$/, { "text-color": "waterLabel", "text-halo-color": "labelHalo" }],
+  [/^(highway-name-|airport$)/, { "text-color": "labelMinor", "text-halo-color": "labelHalo" }],
+  [/^label_/, { "text-color": "label", "text-halo-color": "labelHalo" }],
+];
+// The paint colors to set on one basemap layer for "light" or "dark", or null if we leave it alone.
+function basemapPaint(layerId, mode) {
+  const pal = BASEMAP[mode];
+  for (const [re, props] of BASEMAP_ROLES) {
+    if (re.test(layerId)) return Object.fromEntries(Object.entries(props).map(([k, key]) => [k, pal[key]]));
+  }
+  return null;
+}
+// A whole style recolored (used when the basemap first loads).
+function recolorBasemap(style, mode) {
+  return { ...style, layers: style.layers.map((l) => {
+    const paint = basemapPaint(l.id, mode);
+    return paint ? { ...l, paint: { ...l.paint, ...paint } } : l;
+  }) };
+}
+
 // Light or dark for a theme choice ("auto", "light" or "dark") and the device's setting.
 function resolveTheme(choice, systemDark) {
   if (choice === "light" || choice === "dark") return choice;
@@ -484,6 +542,6 @@ const STATE_KIND = {
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, statusDuring, historyText, duringText,
+    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
     CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };
 }
