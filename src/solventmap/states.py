@@ -177,7 +177,10 @@ def fetch_ga_pdfs(ga: Path, download) -> None:
 
 def _title(s) -> str:
     s = "" if s is None or (isinstance(s, float) and pd.isna(s)) else str(s).strip()
-    return s.title() if s.isupper() or s.islower() else s
+    if not (s.isupper() or s.islower()):
+        return s
+    # Like str.title(), but "Master's", not "Master'S".
+    return re.sub(r"[A-Za-z]+(?:'[A-Za-z]+)?", lambda m: m.group(0).capitalize(), s)
 
 
 def _year(ms) -> int | None:
@@ -680,6 +683,9 @@ def build(raw: Path, out: Path) -> dict:
     wi = read_wi(raw / "wi" / "derf.geojson")
     by_state = {"AZ": az, "CA": ca, "FL": fl, "GA": ga, "MO": mo, "NC": nc, "NJ": nj, "NM": nm, "NY": ny, "TN": tn,
                 "WI": wi}
+    from . import dry_cleaners  # state lists without chemicals, matched by business name
+    by_state.update(dry_cleaners.build(raw))
+    by_state = dict(sorted(by_state.items()))
     n_points = geo.write(pd.DataFrame([r for rows in by_state.values() for r in rows]), out / "state_sites.geojson")
     plumes = read_nj_cea(raw / "nj" / "cea_tce_pce.geojson")
     (out / "nj_plumes.geojson").write_text(json.dumps(plumes, separators=(",", ":")), encoding="utf-8")

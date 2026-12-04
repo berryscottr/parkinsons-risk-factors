@@ -100,12 +100,12 @@ test("areasAt returns the plumes over a point (lat, lon order)", () => {
 });
 
 test("stateCoverage says whether a state's own records are on the map", () => {
-  assert.deepEqual(stateCoverage("36061"), { name: "New York", covered: true });
-  assert.deepEqual(stateCoverage("42017"), { name: "Pennsylvania", covered: false });
-  assert.deepEqual(stateCoverage("11001"), { name: "the District of Columbia", covered: false });
+  assert.deepEqual(stateCoverage("36061"), { name: "New York", covered: true, partial: false });
+  assert.deepEqual(stateCoverage("42017"), { name: "Pennsylvania", covered: false, partial: true });
+  assert.deepEqual(stateCoverage("11001"), { name: "the District of Columbia", covered: false, partial: false });
   assert.equal(stateCoverage(null), null);
-  assert.deepEqual(stateCoverage("47157"), { name: "Tennessee", covered: true });
-  assert.deepEqual(stateCoverage("55025"), { name: "Wisconsin", covered: true });
+  assert.deepEqual(stateCoverage("47157"), { name: "Tennessee", covered: true, partial: false });
+  assert.deepEqual(stateCoverage("55025"), { name: "Wisconsin", covered: true, partial: false });
   assert.equal(stateCoverage("99001"), null);
 });
 
@@ -153,4 +153,13 @@ test("state sentences follow each source's own wording", () => {
 
 test("potential-only records count as likely", () => {
   assert.equal(confidence("st", { kind: "potential" }), "likely");
+});
+
+test("dry cleaners say which state list they come from", () => {
+  const say = (state) => STATE_KIND.dry_cleaner({ kind: "dry_cleaner", state });
+  assert.match(say("CT"), /possibly contaminated/);
+  assert.match(say("SC"), /ranked for cleanup/);
+  assert.match(say("NC"), /^A dry cleaner where North Carolina confirmed/);
+  for (const st of ["CT", "IL", "PA", "SC"]) assert.match(say(st), /doesn't name the chemical/);
+  assert.match(STATE_KIND.cleanup({ kind: "cleanup", state: "NV", chems: ["PCE"] }), /^A Nevada cleanup case/);
 });

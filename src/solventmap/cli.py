@@ -14,7 +14,7 @@ from pathlib import Path
 
 import requests
 
-from . import air, geo, states, superfund, tri, water
+from . import air, dry_cleaners, geo, states, superfund, tri, water
 
 SUPERFUND_COC_URL = "https://semspub.epa.gov/src/document/HQ/406315"
 GAZETTEER_TRACTS_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_tracts_national.zip"
@@ -23,6 +23,12 @@ GAZETTEER_TRACTS_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazettee
 def _years(spec: str) -> list[int]:
     a, _, b = spec.partition("-")
     return list(range(int(a), int(b or a) + 1))
+
+
+def _post(url: str, data: dict, files: dict) -> str:
+    r = requests.post(url, data=data, files=files, timeout=600)
+    r.raise_for_status()
+    return r.text
 
 
 def _download(url: str, dest: Path) -> None:
@@ -61,6 +67,7 @@ def fetch(data: Path, years: list[int], force: bool) -> None:
         print("Drinking water violations (about 560 MB) ...", flush=True)
         _download(water.URL, dest)
     states.fetch(data / "raw" / "states", force, _download)
+    dry_cleaners.fetch(data / "raw" / "states", force, _download, _post)
 
 
 def build(data: Path, out: Path) -> dict:

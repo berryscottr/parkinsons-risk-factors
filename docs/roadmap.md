@@ -27,6 +27,8 @@
 - [x] Map key by evidence, not source: confirmed (records name TCE or PCE) vs likely (solvent contamination on record, chemical not named)
 - [x] California (potential contaminants) and New York (wastes "known or thought" disposed) count as likely, and every state's sentence follows its source's own wording (2026-12-04)
 - [x] Georgia (site summary PDFs), Arizona, Missouri, Tennessee health reviews; Wisconsin dry cleaners and Indiana "chlorinated compounds" as likely (2026-12-04)
+- [x] Dry cleaners on state lists without chemicals (IL, CT, PA, NV, OH, KY, OK) and South Carolina's dry-cleaner fund, as likely; Nevada records whose description names TCE or PCE, as confirmed (2026-12-04)
+- [ ] Texas dry-cleaner priority list and Voluntary Cleanup list (TCEQ site down on 2026-12-04)
 - [ ] Massachusetts: its release data has a chemicals table, but mass.gov blocks automated downloads; needs a manual download or a data request
 - [ ] Washington: Ecology lists contaminants per site but publishes no bulk file; ask Ecology for an export
 - [ ] Re-check the states with no usable data each year (see the [state data survey](state-data-survey.md)); Georgia's layer URL changes every July
