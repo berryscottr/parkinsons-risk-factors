@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
+const { milesBetween, findNearby, describeDistance, pickUSPlace, usPlaces, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
   statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, shareText, resolveTheme, BASEMAP, basemapPaint, recolorBasemap, statusDuring, historyText, duringText,
   airPoints, distanceWeight, concernPoints, concernLevel } = require("../site/nearby.js");
 
@@ -369,4 +369,26 @@ test("shareText: town, level and counts, never more than 99, with a plain ask", 
   assert.match(past.text, /^Parkinson's Risk Factor Map, my area \(1975-1990\):/);
   assert.match(past.text, /score 99 of 100/);
   assert.match(past.text, /No places with TCE or PCE on the map within 5 miles\./);
+});
+
+test("usPlaces: US matches only, no repeats, at most n", () => {
+  const f = (cc, name, city, state, lon, lat) => ({ geometry: { coordinates: [lon, lat] }, properties: { countrycode: cc, name, city, state } });
+  const photon = { features: [
+    f("US", "Main Street", "Springfield", "Illinois", -89.6, 39.8),
+    f("CA", "Main Street", "Toronto", "Ontario", -79.4, 43.7),
+    f("US", "Main Street", "Springfield", "Illinois", -89.61, 39.81), // same label
+    f("US", "Main Street", "Springfield", "Missouri", -93.3, 37.2),
+    f("US", "Main Street", "Springfield", "Oregon", -123.0, 44.0),
+  ] };
+  const got = usPlaces(photon, 2);
+  assert.deepStrictEqual(got.map((p) => p.label), ["Main Street, Springfield, Illinois", "Main Street, Springfield, Missouri"]);
+  assert.strictEqual(got[1].area, "Springfield, Missouri");
+  assert.deepStrictEqual(usPlaces({}), []);
+});
+
+test("usPlaces: a town result shares as the town, not its county", () => {
+  const town = { geometry: { coordinates: [-87.8, 41.9] }, properties: { countrycode: "US", name: "Oak Park", county: "Cook County", state: "Illinois" } };
+  const street = { geometry: { coordinates: [-87.8, 41.9] }, properties: { countrycode: "US", housenumber: "1", street: "Elm St", county: "Cook County", state: "Illinois" } };
+  assert.strictEqual(usPlaces({ features: [town] })[0].area, "Oak Park, Illinois");
+  assert.strictEqual(usPlaces({ features: [street] })[0].area, "Cook County, Illinois");
 });

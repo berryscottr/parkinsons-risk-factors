@@ -82,8 +82,9 @@ h2 { font-size: 1.25rem; margin: 28px 0 8px; }
 
 /* Search */
 .search { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.combo { grid-column: 1 / -1; position: relative; }
 .search input[type=search] {
-  grid-column: 1 / -1; font: inherit; font-size: max(1rem, 16px); /* 16px+ stops iOS zooming in */
+  width: 100%; font: inherit; font-size: max(1rem, 16px); /* 16px+ stops iOS zooming in */
   padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface-1); color: var(--text-primary); min-height: 48px;
 }
@@ -96,7 +97,7 @@ h2 { font-size: 1.25rem; margin: 28px 0 8px; }
 .radius { grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.95rem; }
 @media (min-width: 720px) {
   .search { grid-template-columns: 1fr auto auto auto; }
-  .search input[type=search] { grid-column: auto; }
+  .combo { grid-column: auto; }
   .radius { grid-column: auto; }
 }
 .privacy { font-size: 0.9rem; color: var(--text-secondary); margin: 6px 0 0; }
@@ -202,7 +203,21 @@ details.more[open] summary::before { content: "−"; }
 details.more p { margin: 2px 0 8px; }
 .all-details { float: right; min-height: 44px; font: inherit; font-size: 0.95rem; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 /* Share */
-.share { margin-top: 8px; min-height: 44px; font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
+/* Suggestions while typing */
+#suggestions { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.18); }
+#suggestions li { padding: 10px 14px; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+#suggestions li[aria-selected="true"], #suggestions li:hover { background: var(--surface-2); }
+#suggestions li .sub { color: var(--text-secondary); margin-left: 6px; }
+/* Share: the one call to action in the results, so it gets the accent fill and an icon. */
+.share { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; min-height: 48px; padding: 10px 20px;
+  font: inherit; font-weight: 700; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 6px rgba(0,0,0,0.18); transition: transform 0.1s, box-shadow 0.1s; }
+.share:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.25); transform: translateY(-1px); }
+.share:active { transform: translateY(0); box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+.share:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.share svg { width: 1.25em; height: 1.25em; flex: none; }
+@media (max-width: 600px) { .share { width: 100%; justify-content: center; } }
 .share-done { margin: 6px 0 0; }
 /* Theme switch: a small segmented control at the top right. */
 .theme { float: right; display: inline-flex; gap: 2px; margin: 6px 0 0 12px; padding: 2px; border: 1px solid var(--border);
