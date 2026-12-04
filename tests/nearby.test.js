@@ -1,7 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
+  statusIn, yearsActive, airPounds, markFor, statusDuring, historyText, duringText } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -162,4 +163,79 @@ test("dry cleaners say which state list they come from", () => {
   assert.match(say("NC"), /^A dry cleaner where North Carolina confirmed/);
   for (const st of ["CT", "IL", "PA", "SC"]) assert.match(say(st), /doesn't name the chemical/);
   assert.match(STATE_KIND.cleanup({ kind: "cleanup", state: "NV", chems: ["PCE"] }), /^A Nevada cleanup case/);
+});
+
+// A plant that reported every year 1987-2024 versus one that stopped after 1998.
+const longPlant = { years: Array.from({ length: 38 }, (_, i) => 1987 + i), air: Array(38).fill(5000), active: true,
+  first_year: 1987, last_year: 2024 };
+const shortPlant = { years: [1997, 1998], air: [5000, 5000], active: false, first_year: 1997, last_year: 1998 };
+
+test("statusIn follows the record's years", () => {
+  assert.strictEqual(statusIn("tri", shortPlant, 1990, 2024), "before");
+  assert.strictEqual(statusIn("tri", shortPlant, 1998, 2024), "active");
+  assert.strictEqual(statusIn("tri", shortPlant, 2005, 2024), "past");
+  assert.strictEqual(statusIn("tri", shortPlant, 2024, 2024), "past");
+  const openCase = { start: 1995, end: null, open: true };
+  assert.strictEqual(statusIn("st", openCase, 2010, 2024), "active");
+  assert.strictEqual(statusIn("st", openCase, 1980, 2024), "before");
+  const closedCase = { start: 1995, end: 2003, open: false };
+  assert.strictEqual(statusIn("st", closedCase, 2003, 2024), "active");
+  assert.strictEqual(statusIn("st", closedCase, 2004, 2024), "past");
+  // No dates: only today's status is known.
+  assert.strictEqual(statusIn("st", { open: true }, 1990, 2024), "unknown");
+  assert.strictEqual(statusIn("st", { open: true }, 2024, 2024), "active");
+  assert.strictEqual(statusIn("chl", { open: false, end: 2003 }, 2000, 2024), "unknown");
+  assert.strictEqual(statusIn("chl", { open: false, end: 2003 }, 2010, 2024), "past");
+  // Superfund: on the list until deleted.
+  const deleted = { start: 1983, end: 1996, npl_status: "Deleted from the Final NPL" };
+  assert.strictEqual(statusIn("sf", deleted, 1990, 2024), "active");
+  assert.strictEqual(statusIn("sf", deleted, 2000, 2024), "past");
+});
+
+test("markFor: decades of releases outweigh a short run, and stopped places shrink", () => {
+  const now = (p) => markFor("tri", p, 2024, 2024);
+  assert.ok(now(longPlant).r > 7, String(now(longPlant).r));
+  assert.ok(now(shortPlant).r < 3 && now(shortPlant).o < 0.5);
+  // In 1998 the short-run plant was active, but had released far less than the long-running one.
+  assert.ok(markFor("tri", shortPlant, 1998, 2024).r < markFor("tri", longPlant, 1998, 2024).r);
+  // Cleanup cases grow with years open.
+  const a = markFor("st", { start: 2020, open: true }, 2024, 2024).r;
+  const b = markFor("st", { start: 1990, open: true }, 2024, 2024).r;
+  assert.ok(b > a);
+  assert.strictEqual(markFor("st", { open: true }, 1990, 2024).status, "unknown");
+});
+
+test("yearsActive and airPounds count only the record's years", () => {
+  assert.strictEqual(yearsActive("st", { start: 1995, end: 2003, open: false }, 2010, 2024), 9);
+  assert.strictEqual(yearsActive("st", { open: true }, 2010, 2024), null);
+  assert.strictEqual(airPounds(longPlant, 1990, 1999), 50000);
+  assert.strictEqual(airPounds({ years: "[2001,2002]", air: "[10,20]" }, 2002, 2002), 20); // arrays as JSON strings
+});
+
+test("statusDuring and duringText describe the years someone lived nearby", () => {
+  assert.strictEqual(statusDuring("tri", shortPlant, 1990, 2000, 2024), "active");
+  assert.strictEqual(statusDuring("tri", shortPlant, 2001, 2010, 2024), "past");
+  assert.strictEqual(statusDuring("st", { open: true }, 1970, 1980, 2024), "unknown");
+  assert.match(duringText("tri", longPlant, 1990, 1991, 2024), /10,000 lb of TCE and PCE into the air \(1990 to 1991\)\.$/);
+  // Only the years on record: reporting began in 1987.
+  assert.strictEqual(duringText("tri", longPlant, 1975, 1988, 2024),
+    "While you lived here: it reported releasing 10,000 lb of TCE and PCE into the air (1987 to 1988). " +
+    "Reporting began in 1987, so earlier years aren't recorded.");
+  assert.match(duringText("sf", { start: 1982, npl_status: "Currently on the Final NPL" }, 1975, 1990, 2024),
+    /on EPA's Superfund list \(1982 to 1990\)\. The contamination was there before it was listed/);
+  assert.match(duringText("st", { start: 1999, end: 2001, open: false }, 2000, 2010, 2024), /open cleanup case \(2000 to 2001\)\.$/);
+  assert.strictEqual(duringText("tri", shortPlant, 2001, 2010, 2024), "Stopped or closed before you lived here.");
+  assert.match(duringText("st", { start: 1999, open: true }, 1970, 1980, 2024), /starts in 1999, after you lived here/);
+  assert.match(duringText("st", { open: true }, 1970, 1980, 2024), /doesn't say/);
+});
+
+test("historyText reads the record plainly", () => {
+  assert.strictEqual(historyText("tri", longPlant, 2024),
+    "Reported to EPA every year from 1987 (the first year of reporting) to 2024, and still reporting.");
+  assert.strictEqual(historyText("tri", shortPlant, 2024), "Reported to EPA every year from 1997 to 1998.");
+  assert.strictEqual(historyText("sf", { start: 1983, built: 2002, end: null, npl_status: "Currently on the Final NPL" }, 2024),
+    "Proposed for the Superfund list in 1983; cleanup systems built by 2002; still on the list.");
+  assert.strictEqual(historyText("st", { start: 1995, end: 2003, open: false }, 2024), "Case opened in 1995 and closed in 2003.");
+  assert.strictEqual(historyText("st", { start: 2000, open: true }, 2024), "Case opened in 2000 and still open (25 years).");
+  assert.strictEqual(historyText("chl", { open: false }, 2024), "Closed. The record doesn't give dates.");
 });

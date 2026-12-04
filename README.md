@@ -1,8 +1,8 @@
-# Solvent Map
+# Parkinson's Risk Factor Map
 
-**Live: https://berryscottr.github.io/solvent-map/**
+**Live: https://berryscottr.github.io/parkinsons-risk-factors/**
 
-A free public map of where trichloroethylene (TCE) and tetrachloroethylene (PCE) are found in the United States, built from EPA and state records.
+A free public map of two solvents linked to Parkinson's disease, trichloroethylene (TCE) and tetrachloroethylene (PCE), across the United States, built from EPA and state records. Search where you live now, or anywhere you've lived with the years you were there, to see which nearby places records connect to these solvents and when they were active.
 
 TCE and PCE are degreasing and dry-cleaning solvents. They get into people through drinking water, outdoor air, and vapor that rises from contaminated groundwater into buildings. Research links TCE exposure to a higher risk of Parkinson's disease:
 
@@ -19,10 +19,21 @@ Search any US address to see:
 |---|---|---|
 | Your area's modelled outdoor TCE and PCE, compared with the rest of the country | EPA AirToxScreen 2020, census blocks averaged to tracts by population | Computer estimates, not measurements |
 | Public water systems in your county that went over the federal TCE or PCE limit | EPA SDWIS (ECHO SDWA download), violation codes 01 and 02 | Matched by county served, not by address; levels under the limit and private wells aren't included |
-| Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program), 2014 onward | Only facilities above federal reporting thresholds; most dry cleaners don't report |
+| Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program), 1987 onward, pounds by year | Only facilities above federal reporting thresholds; most dry cleaners don't report |
 | Superfund sites with TCE/PCE as a contaminant of concern | EPA SEMS "Contaminant of Concern Data for Decision Documents by Media" | National Priorities List sites only, one point per site |
 | State records that name TCE or PCE (AZ, GA, MO, NJ, NM, NV, TN) | AZ DEQ Voluntary Remediation; GA EPD Hazardous Site Inventory (site summary PDFs); MO DNR Hazardous Waste Program cleanup sites; NJ DEP Immediate Environmental Concern cases and Classification Exception Areas (groundwater polygons); NMED Superfund Oversight and Voluntary Remediation; NV DEP corrective action descriptions; TN Department of Health site investigations | Staff names, owners and contacts are dropped ([survey](docs/state-data-survey.md)) |
 | Likely sites: records that point to TCE or PCE without confirming it | CA GeoTracker (*potential* contaminants of concern); NYSDEC remediation sites (wastes "known or thought to be disposed"); NC DEQ, FL DEP and WI DNR dry-cleaner programs; AZ DEQ dry cleaners without a named chemical; dry cleaners picked out by name on state lists without chemicals (IL, CT, PA, NV, OH, KY, OK, SC); Michigan EGLE Part 201, Vermont ANR and Indiana IDEM sites listing a chlorinated chemical group | Shown as "likely," never "confirmed" |
+
+### Over time
+
+Every place carries the years its record covers: the years a factory reported to TRI (which began in 1987), when a Superfund site was proposed for and deleted from the National Priorities List (EPA's NPL status list), and when a state case opened and closed where the state records it (CA, AZ, NM, NV, NJ, WI, VT). A year slider redraws the map as of any year since 1970:
+
+- Factories grow with the square root of air pounds reported so far, so a plant that ran for decades outweighs a one-year reporter.
+- Cleanup cases grow with the years they've been open.
+- Places that stopped reporting or closed by that year shrink and fade.
+- Years outside a record's dates, or records without dates, show faded at a neutral size. Contamination usually predates the year it was found, so "not yet in the records" never means "not there."
+
+Searches take optional years lived at an address. Results then list places active during those years first, with the pounds released or years open in that span, and flag water-system violations in those years. Nothing is scored or summed into a personal risk.
 
 Next: a monthly refresh workflow, then more states. See [docs/roadmap.md](docs/roadmap.md).
 
@@ -33,7 +44,7 @@ Raw downloads are large (about 60 MB per TRI year and 560 MB for the drinking wa
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\solventmap fetch --data C:\solvent-data --years 2014-2024
+.venv\Scripts\solventmap fetch --data C:\solvent-data --years 1987-2024
 .venv\Scripts\solventmap build --data C:\solvent-data --out site\data
 .venv\Scripts\python -m pytest
 ```

@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Phase 1: national layers (in progress)
-- [x] TRI facilities reporting TCE/PCE air releases (2014 onward)
+- [x] TRI facilities reporting TCE/PCE air releases (1987 onward, pounds by year)
 - [x] Superfund NPL sites with TCE/PCE as a contaminant of concern
 - [x] Static map (MapLibre + OpenFreeMap), strict CSP
 - [x] Modelled outdoor air: EPA AirToxScreen 2020 TCE/PCE, blocks rolled up to tracts, population-weighted national percentiles, served in 1-degree cells
@@ -9,7 +9,9 @@
 - [x] Address lookup: Photon geocoder (CORS-friendly; the Census geocoder blocks browser calls) plus "use my location"; nothing stored, nothing in the URL
 - [x] Plain-language page: "Start here" for worried visitors, Learn more sections, researcher notes
 - [x] Phone and desktop layouts
-- [x] Host on GitHub Pages: https://berryscottr.github.io/solvent-map/
+- [x] Host on GitHub Pages: https://berryscottr.github.io/parkinsons-risk-factors/ (was /solvent-map/ until 2026-12-04)
+- [x] Renamed Parkinson's Risk Factor Map, with Parkinson's leading the page and TCE/PCE explained inside (2026-12-04)
+- [x] Time: year slider back to 1970; dots sized by what each record shows over time (factory pounds so far, years a case has been open), closed places shrink; optional years lived at an address in search (2026-12-04)
 - [ ] Monthly GitHub Actions cron: fetch, rebuild, open a PR with the refreshed layers
 
 ## Later in phase 1
@@ -33,6 +35,11 @@
 - [ ] Washington: Ecology lists contaminants per site but publishes no bulk file; ask Ecology for an export
 - [ ] Re-check the states with no usable data each year (see the [state data survey](state-data-survey.md)); Georgia's layer URL changes every July
 - [x] Dry cleaners with no known contamination (NJ and NC historical lists) stay off the map; they are training data for the phase 3 model (decided 2026-12-04)
+
+## Time, next
+- [ ] Dates for the states that publish only open/closed (FL, NC, NY, MO, IL, CT and others): look for program entry and closure dates in their other services
+- [ ] Several addresses with years in one search, for a life history in one list
+- [ ] TRI before 1987 doesn't exist; older industrial history would need other sources (state air permits, city directories)
 
 ## Phase 3: data science
 - Merge duplicate sites across federal and state lists

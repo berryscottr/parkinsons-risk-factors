@@ -92,5 +92,9 @@ def facilities(rows: pd.DataFrame) -> pd.DataFrame:
                 round(float(c.loc[c["year"] == c["year"].max(), "air_lbs"].sum()), 1) if len(c) else 0.0
             )
         rec["chems"] = sorted(set(g["chem"]))
+        # Year by year: which years it reported, and its TCE + PCE air pounds in each.
+        by_year = g.groupby("year")["air_lbs"].sum()
+        rec["years"] = [int(y) for y in by_year.index]
+        rec["air"] = [round(float(v), 1) for v in by_year.values]
         out.append(rec)
     return pd.DataFrame(out)

@@ -15,19 +15,25 @@ def test_chems_in_text_handles_real_geotracker_strings():
 
 
 CA_HEAD = ("GLOBAL_ID,BUSINESS_NAME,CITY,LATITUDE,LONGITUDE,CASE_TYPE,STATUS,CASEWORKER,"
-           "POTENTIAL_CONTAMINANTS_OF_CONCERN,POTENTIAL_MEDIA_OF_CONCERN\n")
+           "POTENTIAL_CONTAMINANTS_OF_CONCERN,POTENTIAL_MEDIA_OF_CONCERN,BEGIN_DATE,LEAK_REPORTED_DATE,STATUS_DATE,"
+           "NO_FURTHER_ACTION_DATE\n")
 
 
 def test_read_ca(tmp_path):
     p = tmp_path / "ca.csv"
     p.write_text(CA_HEAD + "\n".join([
         'T1,ACME CLEANERS,SAN JOSE,37.3,-121.9,Cleanup Program Site,Open - Remediation,XYZ,'
-        '"Tetrachloroethylene (PCE)","Soil Vapor, Indoor Air, Aquifer used for drinking water supply"',
-        'T2,GAS STATION,FRESNO,36.7,-119.8,LUST Cleanup Site,Open - Site Assessment,XYZ,Gasoline,Soil',
-        'T3,INFO ONLY,FRESNO,36.7,-119.8,Non-Case Information,Informational Item,XYZ,Trichloroethylene (TCE),Soil',
-        'T4,NO COORDS,FRESNO,,,Cleanup Program Site,Completed - Case Closed,XYZ,Trichloroethylene (TCE),Soil',
+        '"Tetrachloroethylene (PCE)","Soil Vapor, Indoor Air, Aquifer used for drinking water supply",'
+        '1996-02-01T00:00:00Z,1994-05-01T00:00:00Z,2020-01-01T00:00:00Z,',
+        'T2,GAS STATION,FRESNO,36.7,-119.8,LUST Cleanup Site,Open - Site Assessment,XYZ,Gasoline,Soil,,,,',
+        'T3,INFO ONLY,FRESNO,36.7,-119.8,Non-Case Information,Informational Item,XYZ,Trichloroethylene (TCE),Soil,,,,',
+        'T4,NO COORDS,FRESNO,,,Cleanup Program Site,Completed - Case Closed,XYZ,Trichloroethylene (TCE),Soil,,,,',
+        'T5,OLD SHOP,FRESNO,36.7,-119.8,Cleanup Program Site,Completed - Case Closed,XYZ,Trichloroethylene (TCE),Soil,'
+        '1990-01-01T00:00:00Z,,2011-03-01T00:00:00Z,2009-06-01T00:00:00Z',
     ]) + "\n", encoding="utf-8")
-    (s,) = states.read_ca(p)
+    s, old = states.read_ca(p)
+    assert (s["start"], s["end"]) == (1994, None)  # open: earliest of begin and leak-reported, no end
+    assert (old["start"], old["end"]) == (1990, 2009)  # closed: the no-further-action year
     assert s["kind"] == "potential"  # GeoTracker lists *potential* contaminants of concern
     assert s["id"] == "T1" and s["name"] == "Acme Cleaners" and s["city"] == "San Jose"
     assert s["chems"] == ["PCE"] and s["open"] and s["vapor"] and s["indoor_air"] and s["drinking_water"]
@@ -43,6 +49,14 @@ def _gj(tmp_path, name, feats):
 
 def _pt(props, lon=-74.5, lat=40.5):
     return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": props}
+
+
+def test_dated_drops_bad_or_open_end_years():
+    assert states.dated(1995, 2003, False) == {"start": 1995, "end": 2003}
+    assert states.dated(1995, 2003, True) == {"start": 1995, "end": None}
+    assert states.dated(2005, 2003, False) == {"start": 2005, "end": None}
+    assert states.dated(None, 2003, False) == {"start": None, "end": 2003}
+    assert states._iso_year("") is None and states._iso_year("1888-01-01") is None
 
 
 def test_read_nj_iec_keeps_only_named_solvents(tmp_path):
@@ -269,3 +283,23 @@ def test_read_in_chlorinated_polygons_one_per_site(tmp_path):
     (a,) = states.read_in(p)
     assert a["kind"] == "chlorinated" and "chems" not in a and a["open"]
     assert (a["lon"], a["lat"]) == (-85.5, 40.5)
+
+
+def _ms(year):
+    from datetime import UTC, datetime
+    return int(datetime(year, 6, 1, tzinfo=UTC).timestamp() * 1000)
+
+
+def test_state_readers_keep_open_and_close_years(tmp_path):
+    az = states.read_az(_gj(tmp_path, "az.geojson", [_pt({
+        "SITE_NAME": "Old Plant", "SITE_TYPE": "Industrial", "SITE_CODE": "1", "SITE_STATUS": "Closed", "CITY": "Mesa",
+        "COCS": "TCE", "MEDIA": "Groundwater", "DATE_SITE_ACCEPTED": _ms(1998), "DATE_CLOSED": _ms(2006)})]))
+    assert (az[0]["start"], az[0]["end"]) == (1998, 2006)
+    wi = states.read_wi(_gj(tmp_path, "wi.geojson", [_pt({
+        "DETAIL_SEQ_NO": 1, "ACTIVITY_DETAIL_NAME": "Main St Cleaners", "ACTIVITY_DETAIL_NO": "02-1",
+        "LOC_CITY": "Madison", "START_DATE": _ms(2001), "END_DATE": None})]))
+    assert (wi[0]["start"], wi[0]["end"], wi[0]["open"]) == (2001, None, True)
+    vt = states.read_vt(_gj(tmp_path, "vt.geojson", [{"type": "Feature", "geometry": None, "properties": {
+        "SiteNumber": "7", "SiteName": "Shop", "Town": "Barre", "ClosureDate": _ms(2010),
+        "Contaminants": "Chlorinated Solvents", "LatY": 44.2, "LongX": -72.5}}]))
+    assert (vt[0]["start"], vt[0]["end"]) == (None, 2010)

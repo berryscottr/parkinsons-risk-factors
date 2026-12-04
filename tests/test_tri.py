@@ -51,3 +51,6 @@ def test_facilities_rollup(tmp_path):
     assert f1["city"] == "Town"  # TRI cities arrive upper-case
     f2 = fac.loc["F2"]
     assert not f2["active"] and f2["last_year"] == 2019 and f2["tce_air_lbs_total"] == 0
+    # Year by year, TCE and PCE air pounds together.
+    assert f1["years"] == [2019, 2020] and f1["air"] == [10.0, 6.0]
+    assert f2["years"] == [2019] and f2["air"] == [3.0]

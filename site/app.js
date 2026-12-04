@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, statusDuring, historyText, duringText */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
@@ -11,6 +11,11 @@ const CONFIRMED = C2;
 const LIKELY = C1;
 const LABEL = { confirmed: "Confirmed TCE/PCE", likely: "Likely TCE/PCE" };
 const SHOW_FIRST = 12;
+const FIRST_YEAR = 1970; // the slider's left end; records before the 1980s are rare
+let LATEST = 2024; // newest year in the data; replaced from meta.json
+let mapYear = null; // the year the map shows; null until the data loads
+const STATUS_WORDS = { active: "active", past: "stopped or closed by then", before: "not yet in the records",
+  unknown: "not covered by the records" };
 
 const map = new maplibregl.Map({
   container: "map",
@@ -48,8 +53,8 @@ function triPopup(p) {
   line(box, "Chemicals", chemWords(p.chems));
   if (p.tce_air_lbs_total) line(box, "TCE to air", `${pounds(p.tce_air_lbs_total)} since ${p.first_year}, ${pounds(p.tce_air_lbs_last)} in ${p.last_year}`);
   if (p.pce_air_lbs_total) line(box, "PCE to air", `${pounds(p.pce_air_lbs_total)} since ${p.first_year}, ${pounds(p.pce_air_lbs_last)} in ${p.last_year}`);
-  line(box, "Reported", `${p.first_year}–${p.last_year}`);
   if (p.sector) line(box, "Industry", p.sector);
+  box.append(el("p", historyText("tri", p, LATEST)));
   return box;
 }
 function sfPopup(p) {
@@ -61,6 +66,7 @@ function sfPopup(p) {
   line(box, "Status", p.npl_status || "");
   if (p.latest_decision_fy) line(box, "Latest cleanup decision", String(p.latest_decision_fy));
   line(box, "EPA ID", p.epa_id);
+  box.append(el("p", historyText("sf", p, LATEST)));
   return box;
 }
 function stateStatus(p) {
@@ -101,10 +107,18 @@ function stPopup(p) {
   box.append(el("p", STATE_KIND[p.kind](p)));
   if (stateStatus(p)) box.append(el("p", stateStatus(p)));
   for (const n of stateNotes(p)) box.append(el("p", n));
+  box.append(el("p", historyText(p.kind === "chlorinated" ? "chl" : "st", p, LATEST)));
   box.append(recordLink(p));
   return box;
 }
 const POPUP = { tri: triPopup, sf: sfPopup, st: stPopup, chl: stPopup };
+// When the map shows a past year, say where the place stood that year.
+function withYear(layer, p, box) {
+  if (mapYear != null && mapYear < LATEST) {
+    box.append(el("p", `In ${mapYear}: ${STATUS_WORDS[statusIn(layer, p, mapYear, LATEST)]}.`, "when"));
+  }
+  return box;
+}
 // Popups and cards open with the plain label, so the source never has to be decoded from a color.
 function withLabel(layer, props, box) {
   box.prepend(el("p", LABEL[confidence(layer, props)], `tag ${confidence(layer, props)}`));
@@ -121,7 +135,7 @@ function plumePopup(p) {
 }
 
 // Plain-language card for the results list.
-function card(item) {
+function card(item, span) {
   const p = item.props;
   const li = el("li", null, "card");
   const h = el("h3");
@@ -136,11 +150,12 @@ function card(item) {
       ? `A facility that reported releasing ${chemWords(p.chems)} into the air: ${pounds(lbs)} in ${p.last_year}.`
       : `A facility that reported ${chemWords(p.chems)} to EPA, with no air release in ${p.last_year}` +
         (total > 0 ? ` (${pounds(total)} since ${p.first_year}).` : ".")));
-    li.append(el("p", p.active ? "Still reporting as of the latest data." : `Hasn't reported since ${p.last_year}.`, "status"));
+    li.append(el("p", historyText("tri", p, LATEST), "status"));
   } else if (item.kind === "st" || item.kind === "chl") {
     li.append(el("p", STATE_KIND[p.kind](p)));
     if (stateStatus(p)) li.append(el("p", stateStatus(p), "status"));
     for (const n of stateNotes(p)) li.append(el("p", n, "status"));
+    li.append(el("p", historyText(item.kind, p, LATEST), "status"));
     const link = el("p", null, "status");
     link.append(recordLink(p));
     li.append(link);
@@ -148,12 +163,14 @@ function card(item) {
     li.append(el("p", `A Superfund cleanup site where EPA found ${chemWords(p.chems)} in ${list(p.media).join(", ").toLowerCase()}.`));
     if (p.vapor) li.append(el("p", "EPA's records list soil gas, air or buildings, which means vapor getting into buildings was a concern here.", "status"));
     else if (p.groundwater) li.append(el("p", "Groundwater was affected. If you're on a private well nearby, a well test is a good idea.", "status"));
+    li.append(el("p", historyText("sf", p, LATEST), "status"));
   }
+  if (span) li.insertBefore(el("p", duringText(item.kind, p, span.from, span.to, LATEST), "when"), li.children[2]);
   const btn = el("button", "Show on map", "show");
   btn.type = "button";
   btn.addEventListener("click", () => {
     map.flyTo({ center: item.coords, zoom: Math.max(map.getZoom(), 13) });
-    popup.setLngLat(item.coords).setDOMContent(withLabel(item.kind, p, POPUP[item.kind](p))).addTo(map);
+    popup.setLngLat(item.coords).setDOMContent(withYear(item.kind, p, withLabel(item.kind, p, POPUP[item.kind](p)))).addTo(map);
     $("map").scrollIntoView({ behavior: "smooth", block: "center" });
   });
   li.append(btn);
@@ -192,13 +209,14 @@ function airCard(tract) {
     p.append(el("strong", `${chem}: ${d.band}`), document.createTextNode(` (${d.detail}).`));
     c.append(p);
   }
-  c.append(el("p", "These are EPA computer estimates of the 2020 yearly average for your census tract, not measurements. " +
+  c.append(el("p", "These are EPA computer estimates of the 2020 yearly average for your census tract, not measurements, " +
+    "and they don't cover earlier years. " +
     "In the 2025 study of older Americans, Parkinson's risk was about 10% higher in the areas with the most outdoor TCE " +
     "than in those with the least.", "status"));
   return c;
 }
 
-function waterCard(entry, fips) {
+function waterCard(entry, fips, span) {
   const c = el("div", null, "card area-card");
   c.append(el("h3", "Drinking water"));
   const systems = entry ? entry.systems : [];
@@ -220,6 +238,7 @@ function waterCard(entry, fips) {
     if (s.pop) bits.push(`serves about ${fmt.format(s.pop)} people`);
     bits.push(s.open ? "not yet marked resolved" : "since resolved");
     if (!s.active) bits.push("no longer operating");
+    if (span && s.first_year <= span.to && s.last_year >= span.from) bits.push("including years you lived here");
     li.append(document.createTextNode(`: ${bits.join("; ")}.`));
     ul.append(li);
   }
@@ -262,7 +281,7 @@ async function fillArea(slot, place) {
     if (lastPlace !== place) return; // a newer search replaced this one
     const tract = nearestTract(rows, place.lat, place.lon);
     const entry = tract ? waterByCounty[tract.county] : null;
-    slot.replaceChildren(...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract), waterCard(entry, tract && tract.county));
+    slot.replaceChildren(...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract), waterCard(entry, tract && tract.county, place.span));
     const st = tract && stateCoverage(tract.county);
     if (st && st.partial) {
       slot.append(el("p", `${st.name}'s cleanup list doesn't say which chemicals were found, so this map shows only its ` +
@@ -293,13 +312,38 @@ function circle(lon, lat, miles, steps = 64) {
   return { type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: {} };
 }
 
+// The years someone lived at the searched place, from the optional fields; null if not given.
+function livedSpan() {
+  let from = parseInt($("from").value, 10);
+  let to = parseInt($("to").value, 10);
+  if (!from && !to) return null;
+  if (!from) from = to;
+  if (!to) to = from;
+  if (from > to) [from, to] = [to, from];
+  return { from: Math.max(1900, from), to: Math.min(LATEST, to) };
+}
+
+const ORDER = { active: 0, unknown: 1, past: 2 };
 function showPlace(place) {
   lastPlace = place;
+  const span = livedSpan();
+  place.span = span;
   const miles = Number($("radius").value);
   const found = findNearby(data, place.lat, place.lon, miles);
+  if (span) {
+    // Places active while they lived there first, then ones the records can't place in time, then ones closed before.
+    const rank = (x) => ORDER[statusDuring(x.kind, x.props, span.from, span.to, LATEST)];
+    found.sort((a, b) => rank(a) - rank(b) || a.miles - b.miles);
+    setMapYear(span.from < FIRST_YEAR ? FIRST_YEAR : Math.min(span.from, LATEST));
+  }
   const box = $("results");
   box.replaceChildren();
-  box.append(el("h2", `Near ${place.label}`));
+  box.append(el("h2", span ? `Near ${place.label}, ${span.from === span.to ? span.from : `${span.from}–${span.to}`}` : `Near ${place.label}`));
+  if (span && span.to < 1987) {
+    box.append(el("p", "Few records reach back this far. Factory reporting began in 1987 and most cleanup records start in the " +
+      "1980s or later, so places below may show as not covered for these years. Contamination found later may have been " +
+      "there earlier.", "status"));
+  }
   const area = el("div", null, "area");
   area.append(el("p", "Loading air and water details…", "status"));
   box.append(area);
@@ -321,14 +365,19 @@ function showPlace(place) {
     }
     box.append(el("p", `${within[0].toUpperCase()}${within.slice(1)}: ${parts.join(", and ")}. Being near one doesn't mean ` +
       "you were exposed. Each entry says what it is and what you can check.", "summary"));
+    if (span) {
+      const n = found.filter((x) => statusDuring(x.kind, x.props, span.from, span.to, LATEST) === "active").length;
+      box.append(el("p", `${n} of these ${n === 1 ? "was" : "were"} active while you lived here, by their records. ` +
+        "The map below is set to the year you moved in; drag the slider to see each year.", "summary"));
+    }
     const ol = el("ol");
-    found.slice(0, SHOW_FIRST).forEach((x) => ol.append(card(x)));
+    found.slice(0, SHOW_FIRST).forEach((x) => ol.append(card(x, span)));
     box.append(ol);
     box.append(el("p", "Distances are to one point per site. Large sites, such as military bases, can stretch for miles from that point.", "status"));
     if (found.length > SHOW_FIRST) {
       const more = el("button", `Show all ${found.length}`, "secondary more");
       more.type = "button";
-      more.addEventListener("click", () => { found.slice(SHOW_FIRST).forEach((x) => ol.append(card(x))); more.remove(); });
+      more.addEventListener("click", () => { found.slice(SHOW_FIRST).forEach((x) => ol.append(card(x, span))); more.remove(); });
       box.append(more);
     }
   }
@@ -387,6 +436,31 @@ $("locate").addEventListener("click", () => {
 
 $("radius").addEventListener("change", () => { if (lastPlace) showPlace(lastPlace); });
 
+// Size and fade every dot for the map's year, then redraw.
+let mapReady = false;
+function restyle() {
+  if (!data) return;
+  const year = mapYear == null ? LATEST : mapYear;
+  for (const [layer, fc] of Object.entries(data)) {
+    for (const f of fc.features) {
+      const m = markFor(layer, f.properties, year, LATEST);
+      f.properties._r = Math.round(m.r * 10) / 10;
+      f.properties._o = m.o;
+      f.properties._s = m.status;
+    }
+    if (mapReady) map.getSource(layer).setData(fc);
+  }
+}
+let pending = null;
+function setMapYear(year) {
+  mapYear = year;
+  $("year").value = String(year);
+  $("year-out").textContent = year >= LATEST ? "now" : String(year);
+  if (pending) return;
+  pending = setTimeout(() => { pending = null; restyle(); }, 120); // dragging fires many events; redraw a few times a second
+}
+$("year").addEventListener("input", (e) => setMapYear(Number(e.target.value)));
+
 // Load the site data right away, independent of the basemap, so search works even if tiles are slow.
 const dataReady = Promise.all(
   ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/state_sites.geojson", "data/chlorinated_sites.geojson",
@@ -397,6 +471,13 @@ const dataReady = Promise.all(
     p.air_total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
   }
   data = { tri, sf, st, chl };
+  LATEST = meta.tri_years[1];
+  const slider = $("year");
+  slider.max = String(LATEST);
+  slider.value = String(LATEST);
+  const ticks = document.querySelectorAll(".ticks span");
+  [1987, 2000].forEach((y, i) => { ticks[i + 1].style.left = `${(100 * (y - FIRST_YEAR)) / (LATEST - FIRST_YEAR)}%`; });
+  restyle();
   const nLikely = [...st.features.map((f) => confidence("st", f.properties)), ...chl.features.map(() => "likely")]
     .filter((c) => c === "likely").length;
   const nConfirmed = tri.features.length + sf.features.length + st.features.length + chl.features.length - nLikely;
@@ -419,27 +500,21 @@ map.on("load", async () => {
   map.addLayer({ id: "plumes", type: "fill", source: "plumes", minzoom: 7, paint: { "fill-color": C3, "fill-opacity": 0.18 } });
   map.addLayer({ id: "plumes-line", type: "line", source: "plumes", minzoom: 7, paint: { "line-color": C3, "line-width": 1 } });
 
-  for (const [id, fc] of Object.entries({ chl, st, sf, tri })) map.addSource(id, { type: "geojson", data: fc });
-  const size = ["interpolate", ["linear"], ["zoom"], 3, 3, 10, 8];
+  // Each feature's id is its index, so a click finds the full record (arrays and all) in `data`.
+  for (const [id, fc] of Object.entries({ chl, st, sf, tri })) map.addSource(id, { type: "geojson", data: fc, generateId: true });
+  // _r and _o (size and opacity for the map's year) are set by restyle(); size also grows with zoom.
+  const size = ["interpolate", ["linear"], ["zoom"], 3, ["*", 0.45, ["get", "_r"]], 7, ["get", "_r"], 12, ["*", 1.6, ["get", "_r"]]];
   const isLikely = { st: ["in", ["get", "kind"], ["literal", ["dry_cleaner", "potential"]]], chl: true, sf: false, tri: false };
-  const current = {
-    tri: ["==", ["to-string", ["get", "active"]], "true"],
-    sf: ["!=", ["get", "npl_status"], "Deleted from the Final NPL"],
-    st: ["==", ["to-string", ["get", "open"]], "true"],
-    chl: ["==", ["to-string", ["get", "open"]], "true"],
-  };
-  const fade = (layer) => ["case", current[layer], 1, 0.45];
+  const current = ["!=", ["get", "_s"], "past"];
+  const fade = () => ["get", "_o"];
   for (const layer of ["chl", "st", "sf", "tri"]) {
     const likely = isLikely[layer];
     map.addLayer({
       id: layer, type: "circle", source: layer,
       paint: {
-        // Facilities: area grows with pounds released to air (square-root scale), with a floor so small ones show.
-        "circle-radius": layer === "tri"
-          ? ["interpolate", ["linear"], ["sqrt", ["+", ["get", "air_total"], 1]], 1, 3, 100, 8, 1000, 18]
-          : size,
+        "circle-radius": size,
         "circle-color": ["case", likely, SURFACE, CONFIRMED],
-        "circle-opacity": ["case", likely, 0, ["*", 0.9, fade(layer)]],
+        "circle-opacity": ["case", likely, 0, fade(layer)],
         "circle-stroke-color": ["case", likely, LIKELY, SURFACE],
         "circle-stroke-width": ["case", likely, 2, 1],
         "circle-stroke-opacity": fade(layer),
@@ -455,13 +530,15 @@ map.on("load", async () => {
       const conds = [];
       if (!show.likely) conds.push(["!", isLikely[layer]]);
       if (!show.confirmed) conds.push(isLikely[layer]);
-      if (onlyCurrent) conds.push(current[layer]);
+      if (onlyCurrent) conds.push(current);
       map.setFilter(layer, conds.length ? ["all", ...conds] : null);
     }
     for (const id of ["plumes", "plumes-line"]) map.setLayoutProperty(id, "visibility", show.confirmed ? "visible" : "none");
   }
   for (const id of ["show-confirmed", "show-likely", "only-current"]) $(id).addEventListener("change", applyFilters);
   applyFilters();
+  mapReady = true;
+  restyle();
 
   // One click handler for every layer so overlapping dots show the topmost one.
   map.on("click", (e) => {
@@ -470,7 +547,8 @@ map.on("load", async () => {
       { layers: POINT_LAYERS }
     );
     if (top) {
-      const box = withLabel(top.layer.id, top.properties, POPUP[top.layer.id](top.properties));
+      const p = data[top.layer.id].features[top.id].properties;
+      const box = withYear(top.layer.id, p, withLabel(top.layer.id, p, POPUP[top.layer.id](p)));
       return popup.setLngLat(e.lngLat).setDOMContent(box).addTo(map);
     }
     if (map.getLayoutProperty("plumes", "visibility") === "none") return;
