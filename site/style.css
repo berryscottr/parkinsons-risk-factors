@@ -1,0 +1,43 @@
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --border: #dddddd;
+  --series-1: #257de0; /* TRI facilities */
+  --series-2: #f47230; /* Superfund sites */
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --border: #333333;
+    --series-1: #338ced;
+    --series-2: #e76624;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; max-width: 1100px; padding: 16px;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--surface-1); color: var(--text-primary);
+}
+h1 { font-size: 1.6rem; margin: 0 0 8px; }
+h2 { font-size: 1.15rem; margin: 24px 0 4px; }
+.lede { color: var(--text-secondary); margin: 0 0 12px; max-width: 70ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 8px 0; font-size: 0.95rem; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.s1 { background: var(--series-1); }
+.s2 { background: var(--series-2); }
+#map { height: 68vh; min-height: 420px; border: 1px solid var(--border); border-radius: 6px; }
+.meta { color: var(--text-secondary); font-size: 0.85rem; margin: 6px 0 0; }
+.explain p { max-width: 75ch; }
+.small { font-size: 0.85rem; color: var(--text-secondary); }
+a { color: inherit; }
+.maplibregl-popup-content { color: #191919; font-size: 0.9rem; line-height: 1.4; max-width: 280px; }
+.maplibregl-popup-content h3 { font-size: 0.95rem; margin: 0 0 4px; }
+.maplibregl-popup-content .k { color: #666666; }
