@@ -25,6 +25,7 @@
 - [x] New York, New Mexico, Florida dry cleaners; search notes when a state's records aren't included
 - [x] Michigan and Vermont "chlorinated solvents" sites, shown as likely
 - [x] Map key by evidence, not source: confirmed (records name TCE or PCE) vs likely (solvent contamination on record, chemical not named)
+- [x] California (potential contaminants) and New York (wastes "known or thought" disposed) count as likely, and every state's sentence follows its source's own wording (2026-12-04)
 - [x] Georgia (site summary PDFs), Arizona, Missouri, Tennessee health reviews; Wisconsin dry cleaners and Indiana "chlorinated compounds" as likely (2026-12-04)
 - [ ] Massachusetts: its release data has a chemicals table, but mass.gov blocks automated downloads; needs a manual download or a data request
 - [ ] Washington: Ecology lists contaminants per site but publishes no bulk file; ask Ecology for an export

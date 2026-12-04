@@ -15,14 +15,21 @@ TCE or PCE. A state that publishes only on its own website, outside ArcGIS, coul
 
 | State | Source | Sites on the map |
 |---|---|---|
-| California | State Water Board GeoTracker sites (data.ca.gov) | 3,649 |
 | New Jersey | DEP Immediate Environmental Concern cases; Classification Exception Area polygons | 151 + 1,388 areas |
-| New York | DEC Environmental Remediation Sites, data.ny.gov `c6ci-rzpg` (`contaminants` column, one row per contaminant) | 1,392 (of 6,089) |
 | New Mexico | NMED Superfund Oversight (`CONTAMINANTS_OF_CONCERN`) and Voluntary Remediation (`CONTAMINATION_TYPE`) layers | 52 |
 | Georgia | EPD Hazardous Site Inventory layer (`2025_HSI`, a new layer each July) plus each site's summary PDF, which lists regulated substances | 265 of 453 |
 | Arizona | ADEQ Voluntary Remediation Program layer (`COCS`) | 34 |
 | Missouri | DNR Site Inventory, Hazardous Waste Program cleanup sites (`CONTAMINS`, by medium) | 124 of 4,218 |
 | Tennessee | Department of Health site-specific investigations (`Chemicals`), with links to its health reports | 46 of 132 |
+
+## Likely: names TCE or PCE, but only as possible
+
+The source itself hedges, so these count as likely (decided 2026-12-04).
+
+| State | Source | Sites on the map |
+|---|---|---|
+| California | State Water Board GeoTracker sites; the field is *potential* contaminants of concern | 3,649 |
+| New York | DEC Environmental Remediation Sites, data.ny.gov `c6ci-rzpg`; the dataset describes its contaminants as wastes "known or thought to be disposed" | 1,392 (of 6,089) |
 
 ## Likely: dry-cleaner cleanup programs (contamination confirmed; the solvent is usually PCE)
 

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, stateCoverage, confidence, isCurrent } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, aState, STATE_KIND, stateCoverage, confidence, isCurrent } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -132,4 +132,25 @@ test("aState picks a or an", () => {
   assert.equal(aState("IN"), "An Indiana");
   assert.equal(aState("AZ"), "An Arizona");
   assert.equal(aState("NY"), "A New York");
+});
+
+test("state sentences follow each source's own wording", () => {
+  const say = (p) => STATE_KIND[p.kind](p);
+  const ca = say({ kind: "potential", state: "CA", chems: ["PCE"] });
+  assert.match(ca, /potential contaminant of concern/);
+  assert.match(say({ kind: "potential", state: "NY", chems: ["TCE"] }), /known or thought/);
+  assert.match(say({ kind: "cleanup", state: "GA", chems: ["PCE", "TCE"] }), /among the regulated substances/);
+  assert.equal(say({ kind: "cleanup", state: "MO", chems: ["TCE"], found_in: "groundwater, soil" }),
+    "A Missouri cleanup site. State records list TCE in groundwater and soil here.");
+  assert.match(say({ kind: "cleanup", state: "NM", chems: ["PCE"], detail: "Superfund Oversight Program" }), /Superfund/);
+  assert.match(say({ kind: "chlorinated", state: "MI" }), /^A Michigan .*chlorinated volatile organic compounds/);
+  assert.match(say({ kind: "dry_cleaner", state: "WI" }), /Wisconsin paid/);
+  // "possible" is reserved for what the source itself hedges.
+  for (const st of ["GA", "AZ", "MO", "NM"]) {
+    assert.doesNotMatch(say({ kind: "cleanup", state: st, chems: '["PCE"]', detail: "" }), /possible|potential/);
+  }
+});
+
+test("potential-only records count as likely", () => {
+  assert.equal(confidence("st", { kind: "potential" }), "likely");
 });

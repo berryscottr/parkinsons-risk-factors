@@ -204,7 +204,8 @@ def read_ca(path: Path | str) -> list[dict]:
             continue
         media = r.POTENTIAL_MEDIA_OF_CONCERN or ""
         out.append({
-            "id": r.GLOBAL_ID, "state": "CA", "kind": "cleanup", "lat": float(lat), "lon": float(lon),
+            # GeoTracker lists *potential* contaminants of concern, so these count as likely.
+            "id": r.GLOBAL_ID, "state": "CA", "kind": "potential", "lat": float(lat), "lon": float(lon),
             "name": _title(r.BUSINESS_NAME), "city": _title(r.CITY),
             "chems": chems, "status": r.STATUS, "open": r.STATUS.startswith("Open"),
             "indoor_air": "Indoor Air" in media,
@@ -319,7 +320,8 @@ def read_ny(path: Path | str) -> list[dict]:
         status, is_open = NY_CLASSES.get(r.siteclass, (r.siteclass or "Unknown", True))
         program = NY_PROGRAMS.get(r.program_type, r.program_type)
         out.append({
-            "id": site, "state": "NY", "kind": "cleanup", "lat": float(lat.iloc[0]), "lon": float(lon.iloc[0]),
+            # NY lists wastes "known or thought to be disposed", so these count as likely.
+            "id": site, "state": "NY", "kind": "potential", "lat": float(lat.iloc[0]), "lon": float(lon.iloc[0]),
             "name": _title(r.program_facility_name),
             "city": re.sub(r"\s*\((V|C|T|CITY|TOWN|VILLAGE)\)$", "", _title(r.locality), flags=re.I),  # "Endicott (V)"
             "chems": chems, "status": status, "open": is_open,
@@ -511,13 +513,15 @@ def read_mo(path: Path | str) -> list[dict]:
         status, is_open = MO_STATUS.get(raw_status, (raw_status, True))
         media = (p.get("CONTAMINS") or "").lower()
         url = p.get("URL") or ""
+        found_in = [m.split(":")[0].strip().lower().replace("ground water", "groundwater")
+                    for m in (p.get("CONTAMINS") or "").split(";") if chems_in_text(m.split(":", 1)[-1])]
         out.append({
             "id": f"MO-{p.get('SMARSID')}", "state": "MO", "kind": "cleanup",
             "lon": g["coordinates"][0], "lat": g["coordinates"][1],
             "name": _title(p.get("SITENAME")), "city": _title(p.get("CITY")),
             "chems": chems, "status": status, "open": is_open,
             "indoor_air": "indoor air" in media, "vapor": "vapor" in media or "soil gas" in media,
-            "drinking_water": "drinking water" in media,
+            "drinking_water": "drinking water" in media, "found_in": ", ".join(dict.fromkeys(found_in)),
             "detail": (p.get("DNRPROGRAM") or "").replace("DNR/Hazardous Waste Program/", ""),
             "url": url if url.startswith("https://dnr.mo.gov/") else LINKS["MO"],
         })

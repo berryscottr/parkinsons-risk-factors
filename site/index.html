@@ -42,7 +42,7 @@
     <label class="toggle"><input type="checkbox" id="show-confirmed" checked>
       <span class="swatch confirmed" aria-hidden="true"></span> <span><strong>Confirmed</strong>: records name TCE or PCE here</span></label>
     <label class="toggle"><input type="checkbox" id="show-likely" checked>
-      <span class="swatch likely" aria-hidden="true"></span> <span><strong>Likely</strong>: solvent contamination is on record, but TCE or PCE isn't named</span></label>
+      <span class="swatch likely" aria-hidden="true"></span> <span><strong>Likely</strong>: records point to TCE or PCE here but don't confirm it</span></label>
     <label class="toggle"><input type="checkbox" id="only-current"> Hide closed cases</label>
   </div>
   <p class="legend-note">Faded: closed. Bigger dots released more into the air. Shaded areas: mapped groundwater contamination (New Jersey). Tap any dot for details.</p>
@@ -129,10 +129,11 @@
   <details>
     <summary>What this map includes, and what it misses</summary>
     <ul>
-      <li><strong>Confirmed:</strong> places where a government record names TCE or PCE. That means factories that report
-        using or releasing them to EPA, and cleanup sites where EPA or a state found them in soil, water or air.</li>
-      <li><strong>Likely:</strong> places where solvent contamination is on record but TCE or PCE isn't named. Most are dry cleaners,
-        which mostly used PCE, and sites listed for "chlorinated solvents" or a similar chemical group that includes TCE and PCE.</li>
+      <li><strong>Confirmed:</strong> places where a government record names TCE or PCE at that site. That means factories
+        that report using or releasing them to EPA, and cleanup sites where EPA or a state lists them as contaminants.</li>
+      <li><strong>Likely:</strong> places where records point to TCE or PCE but don't confirm it: dry cleaners with solvent
+        contamination (most used PCE), sites listed for a chemical group that includes TCE and PCE, and cleanup sites where the
+        state lists them only as possible.</li>
       <li><strong>Outdoor air and drinking water:</strong> when you search, we also show EPA's estimate of TCE and PCE in your
         area's outdoor air and any public water systems in your county that went over the legal limit.</li>
       <li><strong>One dot per site:</strong> large sites, such as military bases or long underground plumes, can reach well beyond
@@ -148,16 +149,17 @@
     <ul>
       <li><strong>Confirmed</strong> (records name TCE or PCE): EPA Toxics Release Inventory basic data files, 2014 onward
         (facilities reporting either chemical; air releases are stack plus fugitive pounds); EPA SEMS contaminant-of-concern data
-        for Superfund decision documents (final and deleted NPL and Superfund Alternative Approach sites); California State Water
-        Board GeoTracker sites whose potential contaminants of concern name TCE or PCE (informational items and projects excluded);
-        NYSDEC Environmental Remediation Sites (data.ny.gov) whose contaminant list names either, one point per site; NMED
+        for Superfund decision documents (final and deleted NPL and Superfund Alternative Approach sites); NMED
         Superfund Oversight and Voluntary Remediation sites whose contaminant text names either; Georgia EPD Hazardous Site
         Inventory sites whose state site summary names either; Arizona DEQ Voluntary Remediation Program sites whose contaminants
         of concern name either; Missouri DNR Hazardous Waste Program cleanup sites whose contaminant list names either; Tennessee
         Department of Health site investigations whose chemical list names either; NJ DEP Immediate Environmental
         Concern cases whose description names either, and Classification Exception Areas flagged for either (the shaded
         groundwater areas).</li>
-      <li><strong>Likely</strong> (solvent contamination on record, chemical not named): NC DEQ Dry-Cleaning Solvent Cleanup Act
+      <li><strong>Likely</strong> (records point to TCE or PCE but don't confirm it): California State Water Board GeoTracker
+        sites whose <em>potential</em> contaminants of concern name TCE or PCE (informational items and projects excluded);
+        NYSDEC Environmental Remediation Sites (data.ny.gov) whose list of wastes "known or thought to be disposed" names
+        either, one point per site; NC DEQ Dry-Cleaning Solvent Cleanup Act
         sites marked contaminated; Florida DEP Drycleaning Solvent Cleanup Program sites; Wisconsin DNR Dry Cleaner Environmental
         Response Fund sites; Arizona DEQ Voluntary Remediation dry cleaners whose record doesn't name the chemical; Michigan EGLE
         Part 201 sites listing "Chlorinated Volatile and Semi Volatile Organic Compounds"; Vermont ANR hazardous sites listing
