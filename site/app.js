@@ -65,7 +65,7 @@ function sfPopup(p) {
 }
 function stateStatus(p) {
   if (p.kind === "urgent") return p.open ? "Still being addressed, per the state's records." : "The state lists the building or well as addressed.";
-  if (p.kind === "dry_cleaner") return `Status: ${p.status.toLowerCase()}.`;
+  if (p.kind === "dry_cleaner") return `Status: ${p.status[0].toLowerCase()}${p.status.slice(1)}.`;
   if (p.kind === "chlorinated" && p.state === "MI") return `State's risk rating: ${p.status}.`;
   if (p.kind === "health") return "";
   return `Status: ${p.status}.`;
@@ -82,10 +82,12 @@ function stateNotes(p) {
 }
 function recordLink(p) {
   const text = { CA: "State record", FL: "State documents", VT: "State record", MI: "Michigan's site map",
-    GA: "State site summary (PDF)", MO: "State record", WI: "State record",
+    GA: "State site summary (PDF)", MO: "State record", WI: "State record", CT: "State record",
+    OK: p.url.endsWith(".pdf") ? "State brownfield certificate (PDF)" : null,
     TN: "Tennessee's health reports on these sites",
     IN: p.url.startsWith("https://ecm.idem.in.gov/") ? "Land-use restriction document" : null,
     NY: `Look up site ${p.id} in DEC's database` }[p.state];
+  if (!p.url) return el("span", "");
   const a = el("a", text || "About this state program");
   a.href = p.url;
   a.target = "_blank";
@@ -95,7 +97,7 @@ function recordLink(p) {
 function stPopup(p) {
   const box = el("div");
   box.append(el("h3", p.name || "Unnamed site"));
-  line(box, "Where", `${p.city || ""}, ${p.state}`);
+  line(box, "Where", [p.city, p.state].filter(Boolean).join(", "));
   box.append(el("p", STATE_KIND[p.kind](p)));
   if (stateStatus(p)) box.append(el("p", stateStatus(p)));
   for (const n of stateNotes(p)) box.append(el("p", n));
@@ -125,7 +127,8 @@ function card(item) {
   const h = el("h3");
   const conf = confidence(item.kind, p);
   h.append(el("span", null, `dot ${conf}`), document.createTextNode(p.name || "Unnamed site"));
-  li.append(h, el("p", `${LABEL[conf]} · ${describeDistance(item.miles)} · ${p.city || ""}, ${p.state || ""}`, "dist"));
+  li.append(h, el("p", [LABEL[conf], describeDistance(item.miles), [p.city, p.state].filter(Boolean).join(", ")]
+    .filter(Boolean).join(" · "), "dist"));
   if (item.kind === "tri") {
     const lbs = (p.tce_air_lbs_last || 0) + (p.pce_air_lbs_last || 0);
     const total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
@@ -261,7 +264,11 @@ async function fillArea(slot, place) {
     const entry = tract ? waterByCounty[tract.county] : null;
     slot.replaceChildren(...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract), waterCard(entry, tract && tract.county));
     const st = tract && stateCoverage(tract.county);
-    if (st && !st.covered) {
+    if (st && st.partial) {
+      slot.append(el("p", `${st.name}'s cleanup list doesn't say which chemicals were found, so this map shows only its ` +
+        "dry cleaners and any sites whose records name TCE or PCE. Other state-listed sites near you won't show up below. " +
+        "Federal sites, air and water are still covered.", "status coverage"));
+    } else if (st && !st.covered) {
       slot.append(el("p", `${st.name[0].toUpperCase()}${st.name.slice(1)}'s own cleanup records aren't on this map yet, so state-listed ` +
         "sites and most dry cleaners near you won't show up below. Federal sites, air and water are still covered.", "status coverage"));
     }

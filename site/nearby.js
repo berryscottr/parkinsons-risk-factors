@@ -109,8 +109,9 @@ function areasAt(fc, lat, lon) {
   return fc.features.filter((f) => f.geometry && inPolygon(f.geometry, lon, lat)).map((f) => f.properties);
 }
 
-const STATE_NAMES = { AZ: "Arizona", CA: "California", FL: "Florida", GA: "Georgia", IN: "Indiana", MI: "Michigan",
-  MO: "Missouri", NC: "North Carolina", NJ: "New Jersey", NM: "New Mexico", NY: "New York", TN: "Tennessee", VT: "Vermont",
+const STATE_NAMES = { AZ: "Arizona", CA: "California", CT: "Connecticut", FL: "Florida", GA: "Georgia", IL: "Illinois",
+  IN: "Indiana", KY: "Kentucky", MI: "Michigan", MO: "Missouri", NC: "North Carolina", NJ: "New Jersey", NM: "New Mexico",
+  NV: "Nevada", NY: "New York", OH: "Ohio", OK: "Oklahoma", PA: "Pennsylvania", SC: "South Carolina", TN: "Tennessee", VT: "Vermont",
   WI: "Wisconsin" };
 
 // "confirmed": a government record names TCE or PCE at the site.
@@ -141,7 +142,10 @@ const FIPS_STATES = {
   "78": "the US Virgin Islands",
 };
 const COVERED_FIPS = new Set(["04", "06", "12", "13", "18", "26", "29", "34", "35", "36", "37", "47", "50", "55"]);
-// County FIPS -> { name, covered } for the state, or null if unknown.
+// States whose cleanup lists don't record chemicals: only their dry cleaners (and, in Nevada, records that name
+// TCE or PCE) are on the map.
+const PARTIAL_FIPS = new Set(["09", "17", "21", "32", "39", "40", "42", "45"]);
+// County FIPS -> { name, covered, partial } for the state, or null if unknown.
 // "An Indiana", "A New York": the article that goes before a state's name at the start of a sentence.
 function aState(code) {
   const name = STATE_NAMES[code] || code;
@@ -150,7 +154,7 @@ function aState(code) {
 function stateCoverage(countyFips) {
   const st = String(countyFips || "").slice(0, 2);
   if (!FIPS_STATES[st]) return null;
-  return { name: FIPS_STATES[st], covered: COVERED_FIPS.has(st) };
+  return { name: FIPS_STATES[st], covered: COVERED_FIPS.has(st), partial: PARTIAL_FIPS.has(st) };
 }
 
 const chemList = (c) => (Array.isArray(c) ? c : JSON.parse(c || "[]")).join(" and ");
@@ -161,6 +165,7 @@ function andList(s) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : s;
 }
 const CLEANUP_TEXT = {
+  NV: (p, c) => `A Nevada cleanup case. The state's description of the contamination mentions ${c}.`,
   NM: (p, c) => (p.detail.startsWith("Superfund")
     ? `A New Mexico state Superfund site that lists ${c} as a contaminant of concern.`
     : `A New Mexico voluntary cleanup site whose recorded contamination includes ${c}.`),
@@ -169,6 +174,19 @@ const CLEANUP_TEXT = {
   AZ: (p, c) => `An Arizona voluntary cleanup site that lists ${c} as a contaminant of concern.`,
   MO: (p, c) => (p.found_in ? `A Missouri cleanup site. State records list ${c} in ${andList(p.found_in)} here.`
     : `A Missouri cleanup site whose state records list ${c}.`),
+};
+// Dry cleaners: which list each state's record comes from, in that state's own terms.
+const DRY_TEXT = {
+  AZ: "A dry cleaner in Arizona's voluntary cleanup program. ",
+  CT: "A dry cleaner on Connecticut's list of contaminated or possibly contaminated sites. ",
+  IL: "A dry cleaner in Illinois's voluntary cleanup program. ",
+  KY: "A former dry cleaner on Kentucky's brownfield list, with dry-cleaning chemicals noted. ",
+  NV: "A dry cleaner where Nevada's cleanup records list a solvent release. ",
+  OH: "A dry cleaner in Ohio's voluntary cleanup program. ",
+  OK: "A former dry cleaner in Oklahoma's brownfield program. ",
+  PA: "A dry cleaner in Pennsylvania's Land Recycling cleanup program. ",
+  SC: "A dry cleaner ranked for cleanup by South Carolina's dry-cleaner cleanup fund. ",
+  WI: "A dry cleaner where Wisconsin paid to clean up dry-cleaning solvent. ",
 };
 const STATE_KIND = {
   cleanup: (p) => (CLEANUP_TEXT[p.state] || ((q, c) => `${aState(q.state)} cleanup site whose records list ${c}.`))(
@@ -181,9 +199,8 @@ const STATE_KIND = {
   urgent: (p) => p.drinking_water
     ? `${STATE_NAMES[p.state]} flagged ${chemList(p.chems)} in a drinking water well here as an urgent case.`
     : `${STATE_NAMES[p.state]} flagged ${chemList(p.chems)} vapor getting into a building here as an urgent case.`,
-  dry_cleaner: (p) => (p.state === "AZ" ? "A dry cleaner in Arizona's voluntary cleanup program. "
-    : p.state === "WI" ? "A dry cleaner where Wisconsin paid to clean up dry-cleaning solvent. "
-    : `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. `) +
+  dry_cleaner: (p) => (DRY_TEXT[p.state] ||
+    `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. `) +
     "Most dry cleaners used PCE, but the record doesn't name the chemical.",
   health: (p) => `${STATE_NAMES[p.state]} health officials reviewed possible exposure at this site and list ` +
     `${chemList(p.chems)} among the chemicals involved.`,

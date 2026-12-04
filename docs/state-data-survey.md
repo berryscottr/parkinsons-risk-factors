@@ -20,7 +20,8 @@ TCE or PCE. A state that publishes only on its own website, outside ArcGIS, coul
 | Georgia | EPD Hazardous Site Inventory layer (`2025_HSI`, a new layer each July) plus each site's summary PDF, which lists regulated substances | 265 of 453 |
 | Arizona | ADEQ Voluntary Remediation Program layer (`COCS`) | 34 |
 | Missouri | DNR Site Inventory, Hazardous Waste Program cleanup sites (`CONTAMINS`, by medium) | 124 of 4,218 |
-| Tennessee | Department of Health site-specific investigations (`Chemicals`), with links to its health reports | 46 of 132 |
+| Tennessee | Department of Health site-specific investigations (`Chemicals`), linked to the program page (the layer's report links are dead) | 46 of 132 |
+| Nevada | NDEP corrective action release events whose free-text `ContaminantDesc` names TCE or PCE | 27 of 3,955 |
 
 ## Likely: names TCE or PCE, but only as possible
 
@@ -39,7 +40,24 @@ The source itself hedges, so these count as likely (decided 2026-12-04).
 | Florida | DEP Drycleaning Solvent Program Cleanup Sites | 1,289 |
 | Wisconsin | DNR Dry Cleaner Environmental Response Fund (state-funded dry-cleaning solvent cleanups) | 228 |
 | Arizona | Voluntary Remediation dry cleaners whose record doesn't name the chemical | 8 |
-| Texas, South Carolina | State dry-cleaner programs | PDF lists only; not yet parsed |
+| South Carolina | DES Drycleaning Facility Restoration Trust Fund priority list (PDF, April 2023), tiers I-III only (ranked for cleanup); addresses geocoded with the US Census Geocoder | 202 |
+| Texas | TCEQ Dry Cleaner Remediation Program priority list (PDF) | Not yet: TCEQ's website was down (IT outage) on 2026-12-04 |
+
+## Likely: dry cleaners on state lists that don't record chemicals
+
+These lists name the business but not the chemicals. A dry cleaner on a state cleanup list points to PCE, so these
+go on the map as likely. Matched by the state's own site type where it has one (Illinois), otherwise by name:
+dry-cleaning words, excluding carpet, sewer, car-wash and similar "cleaners."
+
+| State | Source | Sites on the map |
+|---|---|---|
+| Illinois | EPA Site Remediation Program (`SiteType` = Dry Cleaner, or a dry-cleaner name with no type) | 930 of 6,618 |
+| Connecticut | DEEP list of contaminated or potentially contaminated sites (data.ct.gov `xcxg-6jqp`); fuel-tank, PCB and Property Transfer Form I/II cases skipped | 324 sites |
+| Pennsylvania | DEP Land Recycling cleanup locations | 10 of 23,694 |
+| Nevada | NDEP corrective action releases listed as "Solvents" at a dry cleaner | 22 |
+| Oklahoma | DEQ brownfields typed "former dry cleaner" | 4 |
+| Ohio | EPA Voluntary Action Program "no further action" sites, 2019 on (brownfield grant projects left out: most are Phase I assessments) | 5 |
+| Kentucky | Brownfield inventory, former dry cleaners whose known contamination is dry-cleaning chemicals | 2 |
 
 ## Likely: names a chemical group, not TCE or PCE
 
@@ -64,10 +82,16 @@ Never counted as confirmed.
 
 ## Site lists without contaminants
 
-Coordinates and downloads exist, but nothing says which chemicals. Pennsylvania (Land Recycling, 23,694 locations),
-Illinois (Site Remediation Program, 6,618), Connecticut (data.ct.gov `xcxg-6jqp`), Colorado, Ohio, Texas (Voluntary
-Cleanup), Oklahoma, Nevada (NDEP corrective actions name 1,1,1-trichloroethane but not TCE or PCE) and Kentucky
-(brownfield inventory, one site). Minnesota's remediation and groundwater atlas services timed out; fields unverified.
+Coordinates and downloads exist, but nothing says which chemicals. Their dry cleaners are on the map (above); other
+sites aren't. Colorado's public layers (brownfields, land-use controls) had no dry cleaners by name; Texas's
+Voluntary Cleanup list is on TCEQ's site, which was down. Minnesota's remediation and
+groundwater atlas services timed out; fields unverified.
+
+## National EPA data checked (2026-12-04)
+
+- Brownfields (ACRES, shown in Cleanups in My Community): contaminants are reported only as categories such as "VOCs,"
+  which also covers gasoline chemicals. Not usable, even as likely.
+- RCRA corrective action: no chemicals per site in the public data.
 
 ## Nothing usable found
 
@@ -78,7 +102,7 @@ Federal records (EPA TRI and Superfund) still cover these states.
 
 ## Order of work
 
-1. Done: CA, NJ, NC, NY, NM, FL, MI, VT, GA, AZ, MO, TN, WI, IN.
+1. Done: CA, NJ, NC, NY, NM, FL, MI, VT, GA, AZ, MO, TN, WI, IN; dry cleaners in IL, CT, PA, NV, OH, KY, OK, SC; NV named records.
 2. Ask Massachusetts and Washington for exports; look for official Wyoming, Hawaii and Oregon sources.
-3. Parse the Texas and South Carolina dry-cleaner PDFs.
+3. Texas dry-cleaner and Voluntary Cleanup lists once TCEQ's site is back.
 4. Re-run this survey once a year; Georgia's layer URL changes every July.
