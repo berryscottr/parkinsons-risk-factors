@@ -134,3 +134,36 @@ def test_read_fl_dry_cleaners_drop_staff(tmp_path):
     assert a["status"] == "On hold" and a["open"] and a["url"].endswith("ERIC_1/gis-facility!search")
     assert b["status"] == "Closed" and not b["open"] and b["url"] == states.LINKS["FL"]  # only DEP links pass through
     assert "A Person" not in json.dumps([a, b])
+
+
+def test_read_mi_chlorinated_group_only(tmp_path):
+    p = _gj(tmp_path, "mi.geojson", [
+        _pt({"SiteID": "01", "SiteName": "FORMER PARTS CO", "City": "Harrisville", "Latitude": 44.6, "Longitude": -83.3,
+             "Contaminants": "Chlorinated Volatile and Semi Volatile Organic Compounds, Lead",
+             "RiskCondition": "Risks Present and Require Action in Short-term", "ProjectManaager": "A Person"}),
+        _pt({"SiteID": "02", "SiteName": "Closed", "City": "X", "Latitude": 44.0, "Longitude": -83.0,
+             "Contaminants": "Chlorinated Volatile and Semi Volatile Organic Compounds",
+             "RiskCondition": "Risk Controlled"}),
+        _pt({"SiteID": "03", "SiteName": "Gas", "City": "X", "Latitude": 44.0, "Longitude": -83.0,
+             "Contaminants": "Petroleum Volatile and Semi Volatile Organic Compounds"}),
+    ])
+    a, b = states.read_mi(p)
+    assert a["kind"] == "chlorinated" and a["open"] and "chems" not in a  # never counted as TCE/PCE
+    assert not b["open"]
+    assert "A Person" not in json.dumps([a, b])
+
+
+def test_read_vt_status_and_links(tmp_path):
+    p = _gj(tmp_path, "vt.geojson", [
+        _pt({"SiteNumber": 770002, "SiteName": "* Bennington Landfill", "Town": "Bennington", "LatY": 42.9,
+             "LongX": -73.2,
+             "Contaminants": "Chlorinated Solvents, PCB", "Source_Of_Contamination": "Dry Cleaner", "Staff": "A Person",
+             "DocLink": "https://anrweb.vt.gov/DEC/ERT/HazSites.aspx?site=770002"}),
+        _pt({"SiteNumber": 5, "SiteName": "Old Mill", "Town": "Barre", "LatY": 44.2, "LongX": -72.5,
+             "Contaminants": "Chlorinated Solvents", "ClosureDate": 1224460800000, "DocLink": "http://evil.example"}),
+    ])
+    a, b = states.read_vt(p)
+    assert a["name"] == "Bennington Landfill" and a["open"] and a["detail"] == "Dry Cleaner"
+    assert a["url"].endswith("site=770002")
+    assert b["status"] == "Closed in 2008" and not b["open"] and b["url"].startswith("https://anrweb.vt.gov/")
+    assert "A Person" not in json.dumps([a, b])

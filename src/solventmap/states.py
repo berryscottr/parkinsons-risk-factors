@@ -11,6 +11,9 @@ Pilot states:
 - New Mexico: NMED Superfund Oversight and Voluntary Remediation sites whose contaminants name TCE or PCE.
 - Florida: DEP Drycleaning Solvent Cleanup Program sites (all have confirmed contamination).
 
+Michigan and Vermont name only a chemical group ("chlorinated solvents"), which includes TCE and PCE but also other
+chemicals. Those sites go in a separate, lighter layer (chlorinated_sites.geojson) and are never counted as TCE/PCE.
+
 See docs/state-data-survey.md for why these states and not others.
 
 Only site-level facts are kept. Caseworker, project manager names, emails and phone numbers are dropped.
@@ -37,6 +40,8 @@ NY_CONTAMINANTS = ("trichloroethene (TCE)", "tetrachloroethene (PCE)", "tetrachl
 NM_SCP_URL = "https://mercator.env.nm.gov/server/rest/services/gwqb/scp/FeatureServer/0"
 NM_VRP_URL = "https://mercator.env.nm.gov/server/rest/services/gwqb/voluntary_remediation_program/FeatureServer/0"
 FL_DSCP_URL = "https://ca.dep.state.fl.us/arcgis/rest/services/OpenData/DWM_STCM/MapServer/4"
+MI_URL = "https://gisagoegle.state.mi.us/arcgis/rest/services/EGLE/RRDOpenData/MapServer/0"
+VT_URL = "https://anrmaps.vermont.gov/arcgis/rest/services/Open_Data/OPENDATA_ANR_ENVIRON_SP_NOCACHE_v2/MapServer/163"
 NC_DSCA_URL = ("https://services2.arcgis.com/kCu40SDxsCGcuUWO/arcgis/rest/services/"
                "DryCleaning_Remediation_Program/FeatureServer/0")
 
@@ -47,6 +52,7 @@ LINKS = {
     "NY": "https://appfactory.dec.ny.gov/DERExternalSearch/",
     "NM": "https://www.env.nm.gov/gwqb/",
     "FL": "https://floridadep.gov/waste/waste-cleanup/content/drycleaning-solvent-cleanup-program",
+    "MI": "https://www.michigan.gov/egle/maps-data/ride-mapper",
 }
 
 _TCE = re.compile(r"\bTCE\b|TRICHLOROETH(YLENE|ENE)", re.I)
@@ -112,6 +118,13 @@ def fetch(raw: Path, force: bool, download) -> None:
         (NM_VRP_URL, raw / "nm" / "vrp.geojson", {
             "out_fields": "VRP_ID_NUM,SITE_NAME,CITY_TOWN_COUNTY,CONTAMINATION_TYPE,STATUS"}),
         (FL_DSCP_URL, raw / "fl" / "dscp.geojson", {"out_fields": "ERIC_ID,NAME,CITY,COUNTY,STATUS,DOCUMENTS"}),
+        (MI_URL, raw / "mi" / "part201_chlorinated.geojson", {
+            "where": "Contaminants LIKE '%Chlorinated%'",
+            "out_fields": "SiteID,SiteName,City,BusinessType,RiskCondition,Contaminants,Latitude,Longitude"}),
+        (VT_URL, raw / "vt" / "hazsites_chlorinated.geojson", {
+            "where": "Contaminants LIKE '%Chlorinated%'",
+            "out_fields": "SiteNumber,SiteName,Town,SiteStatus,Priority,ClosureDate,Source_Of_Contamination,"
+                          "Contaminants,DocLink,LatY,LongX"}),
     ]
     for url, dest, kw in layers:
         if force or not dest.exists():
@@ -342,6 +355,53 @@ def read_fl(path: Path | str) -> list[dict]:
     return out
 
 
+# ---- Chemical group only: Michigan and Vermont ----
+
+def _is_chlorinated(text: str | None) -> bool:
+    return "chlorinated" in (text or "").lower()
+
+
+MI_CLOSED = {"Risk Controlled", "Residential Closure (under Section 20101(1)(tt))"}
+
+
+def read_mi(path: Path | str) -> list[dict]:
+    """Michigan Part 201 sites whose contaminant groups include chlorinated volatile organic compounds."""
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p = f["properties"]
+        if not _is_chlorinated(p.get("Contaminants")) or p.get("Latitude") is None or p.get("Longitude") is None:
+            continue
+        risk = p.get("RiskCondition") or "Unknown"
+        out.append({
+            "id": p.get("SiteID"), "state": "MI", "kind": "chlorinated",
+            "lat": float(p["Latitude"]), "lon": float(p["Longitude"]),
+            "name": _title(p.get("SiteName")), "city": _title(p.get("City")),
+            "status": risk, "open": risk not in MI_CLOSED,
+            "detail": p.get("BusinessType") or "", "url": LINKS["MI"],
+        })
+    return out
+
+
+def read_vt(path: Path | str) -> list[dict]:
+    """Vermont hazardous sites whose contaminants include chlorinated solvents."""
+    out = []
+    for f in json.loads(Path(path).read_text(encoding="utf-8"))["features"]:
+        p = f["properties"]
+        if not _is_chlorinated(p.get("Contaminants")) or p.get("LatY") is None or p.get("LongX") is None:
+            continue
+        closed = _year(p.get("ClosureDate"))
+        doc = p.get("DocLink") or ""
+        out.append({
+            "id": f"VT-{p.get('SiteNumber')}", "state": "VT", "kind": "chlorinated",
+            "lat": float(p["LatY"]), "lon": float(p["LongX"]),
+            "name": _title((p.get("SiteName") or "").lstrip("* ")), "city": _title(p.get("Town")),
+            "status": f"Closed in {closed}" if closed else "Open", "open": not closed,
+            "detail": "" if p.get("Source_Of_Contamination") in (None, "", "Other") else p["Source_Of_Contamination"],
+            "url": doc if doc.startswith("https://anrweb.vt.gov/") else "https://anrweb.vt.gov/DEC/ERT/HazSites.aspx",
+        })
+    return out
+
+
 def build(raw: Path, out: Path) -> dict:
     """Write state_sites.geojson (points) and nj_plumes.geojson (polygons)."""
     from . import geo
@@ -356,5 +416,9 @@ def build(raw: Path, out: Path) -> dict:
     n_points = geo.write(pd.DataFrame([r for rows in by_state.values() for r in rows]), out / "state_sites.geojson")
     plumes = read_nj_cea(raw / "nj" / "cea_tce_pce.geojson")
     (out / "nj_plumes.geojson").write_text(json.dumps(plumes, separators=(",", ":")), encoding="utf-8")
+    groups = {"MI": read_mi(raw / "mi" / "part201_chlorinated.geojson"),
+              "VT": read_vt(raw / "vt" / "hazsites_chlorinated.geojson")}
+    n_groups = geo.write(pd.DataFrame([r for rows in groups.values() for r in rows]), out / "chlorinated_sites.geojson")
     return {"state_sites": n_points, "state_sites_by_state": {k: len(v) for k, v in by_state.items()},
+            "chlorinated_sites": n_groups, "chlorinated_sites_by_state": {k: len(v) for k, v in groups.items()},
             "nj_plumes": len(plumes["features"])}

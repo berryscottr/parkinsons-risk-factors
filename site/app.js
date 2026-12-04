@@ -1,12 +1,15 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, stateCoverage */
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, stateCoverage, confidence, isCurrent */
 
 const css = getComputedStyle(document.body);
 const C1 = css.getPropertyValue("--series-1").trim();
 const C2 = css.getPropertyValue("--series-2").trim();
 const C3 = css.getPropertyValue("--series-3").trim();
 const SURFACE = css.getPropertyValue("--surface-1").trim();
-const COLORS = { tri: C1, sf: C2, st: C3 };
+// Two kinds of marks: confirmed (filled, orange) and likely (hollow ring, blue). Source details live in the popups.
+const CONFIRMED = C2;
+const LIKELY = C1;
+const LABEL = { confirmed: "Confirmed TCE/PCE", likely: "Likely TCE/PCE" };
 const SHOW_FIRST = 12;
 
 const map = new maplibregl.Map({
@@ -66,11 +69,15 @@ const STATE_KIND = {
   urgent: (p) => p.drinking_water
     ? `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} in a drinking water well here as an urgent case.`
     : `${STATE_NAMES[p.state]} flagged ${chemWords(p.chems)} vapor getting into a building here as an urgent case.`,
-  dry_cleaner: (p) => `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent (usually PCE).`,
+  dry_cleaner: (p) => `A dry cleaner where ${STATE_NAMES[p.state]} confirmed contamination from dry-cleaning solvent. ` +
+    "Most dry cleaners used PCE, but the record doesn't name the chemical.",
+  chlorinated: (p) => `A ${STATE_NAMES[p.state]} contaminated site that lists chlorinated solvents, a chemical group that ` +
+    "includes TCE and PCE. The record doesn't say which ones.",
 };
 function stateStatus(p) {
   if (p.kind === "urgent") return p.open ? "Still being addressed, per the state's records." : "The state lists the building or well as addressed.";
   if (p.kind === "dry_cleaner") return `Status: ${p.status.toLowerCase()}.`;
+  if (p.kind === "chlorinated" && p.state === "MI") return `State's risk rating: ${p.status}.`;
   return `Status: ${p.status}.`;
 }
 function stateNotes(p) {
@@ -78,10 +85,12 @@ function stateNotes(p) {
   if (p.kind === "cleanup" && p.indoor_air) notes.push("Indoor air is listed as a concern, which means vapor getting into buildings.");
   else if (p.kind === "cleanup" && p.vapor) notes.push("Soil vapor is listed as a concern; vapor can move into nearby buildings.");
   if (p.kind === "cleanup" && p.drinking_water) notes.push("Groundwater used for drinking water is listed as a concern.");
+  if (p.kind === "chlorinated" && p.detail && p.state === "VT") notes.push(`Source: ${p.detail.toLowerCase()}.`);
   return notes;
 }
 function recordLink(p) {
-  const text = { CA: "State record", FL: "State documents", NY: `Look up site ${p.id} in DEC's database` }[p.state];
+  const text = { CA: "State record", FL: "State documents", VT: "State record", MI: "Michigan's site map",
+    NY: `Look up site ${p.id} in DEC's database` }[p.state];
   const a = el("a", text || "About this state program");
   a.href = p.url;
   a.target = "_blank";
@@ -98,7 +107,12 @@ function stPopup(p) {
   box.append(recordLink(p));
   return box;
 }
-const POPUP = { tri: triPopup, sf: sfPopup, st: stPopup };
+const POPUP = { tri: triPopup, sf: sfPopup, st: stPopup, chl: stPopup };
+// Popups and cards open with the plain label, so the source never has to be decoded from a color.
+function withLabel(layer, props, box) {
+  box.prepend(el("p", LABEL[confidence(layer, props)], `tag ${confidence(layer, props)}`));
+  return box;
+}
 
 function plumePopup(p) {
   const box = el("div");
@@ -114,10 +128,9 @@ function card(item) {
   const p = item.props;
   const li = el("li", null, "card");
   const h = el("h3");
-  const dot = el("span", null, "dot");
-  dot.style.background = COLORS[item.kind];
-  h.append(dot, document.createTextNode(p.name || "Unnamed site"));
-  li.append(h, el("p", `${describeDistance(item.miles)} · ${p.city || ""}, ${p.state || ""}`, "dist"));
+  const conf = confidence(item.kind, p);
+  h.append(el("span", null, `dot ${conf}`), document.createTextNode(p.name || "Unnamed site"));
+  li.append(h, el("p", `${LABEL[conf]} · ${describeDistance(item.miles)} · ${p.city || ""}, ${p.state || ""}`, "dist"));
   if (item.kind === "tri") {
     const lbs = (p.tce_air_lbs_last || 0) + (p.pce_air_lbs_last || 0);
     const total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
@@ -126,7 +139,7 @@ function card(item) {
       : `A facility that reported ${chemWords(p.chems)} to EPA, with no air release in ${p.last_year}` +
         (total > 0 ? ` (${pounds(total)} since ${p.first_year}).` : ".")));
     li.append(el("p", p.active ? "Still reporting as of the latest data." : `Hasn't reported since ${p.last_year}.`, "status"));
-  } else if (item.kind === "st") {
+  } else if (item.kind === "st" || item.kind === "chl") {
     li.append(el("p", STATE_KIND[p.kind](p)));
     li.append(el("p", stateStatus(p), "status"));
     for (const n of stateNotes(p)) li.append(el("p", n, "status"));
@@ -142,7 +155,7 @@ function card(item) {
   btn.type = "button";
   btn.addEventListener("click", () => {
     map.flyTo({ center: item.coords, zoom: Math.max(map.getZoom(), 13) });
-    popup.setLngLat(item.coords).setDOMContent(POPUP[item.kind](p)).addTo(map);
+    popup.setLngLat(item.coords).setDOMContent(withLabel(item.kind, p, POPUP[item.kind](p))).addTo(map);
     $("map").scrollIntoView({ behavior: "smooth", block: "center" });
   });
   li.append(btn);
@@ -290,20 +303,22 @@ function showPlace(place) {
   box.append(area);
   fillArea(area, place);
   box.append(el("h3", `Places within ${miles} mile${miles > 1 ? "s" : ""}`, "places-title"));
-  const nTri = found.filter((x) => x.kind === "tri").length;
-  const nSf = found.filter((x) => x.kind === "sf").length;
-  const nSt = found.filter((x) => x.kind === "st").length;
+  const within = `within ${miles} mile${miles > 1 ? "s" : ""}`;
+  const nConfirmed = found.filter((x) => confidence(x.kind, x.props) === "confirmed").length;
+  const nLikely = found.length - nConfirmed;
   if (!found.length) {
-    box.append(el("p", `No TCE/PCE facilities, Superfund sites or state records on this map within ${miles} mile${miles > 1 ? "s" : ""}.`, "summary"));
-    box.append(el("p", "This map doesn't cover everything: state records are only included for six states so far, and most " +
-      "former dry cleaners aren't in any database. Try a larger distance."));
+    box.append(el("p", `No places with confirmed or likely TCE or PCE on this map ${within}.`, "summary"));
+    box.append(el("p", "This map doesn't cover everything: most states don't publish which chemicals were found at each " +
+      "site, and most former dry cleaners aren't in any database. Try a larger distance."));
   } else {
     const parts = [];
-    if (nTri) parts.push(`${nTri} ${nTri === 1 ? "facility" : "facilities"} that reported air releases`);
-    if (nSf) parts.push(`${nSf} Superfund ${nSf === 1 ? "site" : "sites"}`);
-    if (nSt) parts.push(`${nSt} state ${nSt === 1 ? "record" : "records"}`);
-    const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
-    box.append(el("p", `Within ${miles} mile${miles > 1 ? "s" : ""}: ${joined}. Being near one doesn't mean you were exposed. Each entry says what it is and what you can check.`, "summary"));
+    if (nConfirmed) parts.push(`${nConfirmed} ${nConfirmed === 1 ? "place" : "places"} where records confirm TCE or PCE`);
+    if (nLikely) {
+      parts.push(nConfirmed ? `${nLikely} more where ${nLikely === 1 ? "it's" : "they're"} likely`
+        : `${nLikely} ${nLikely === 1 ? "place" : "places"} where TCE or PCE is likely`);
+    }
+    box.append(el("p", `${within[0].toUpperCase()}${within.slice(1)}: ${parts.join(", and ")}. Being near one doesn't mean ` +
+      "you were exposed. Each entry says what it is and what you can check.", "summary"));
     const ol = el("ol");
     found.slice(0, SHOW_FIRST).forEach((x) => ol.append(card(x)));
     box.append(ol);
@@ -372,23 +387,24 @@ $("radius").addEventListener("change", () => { if (lastPlace) showPlace(lastPlac
 
 // Load the site data right away, independent of the basemap, so search works even if tiles are slow.
 const dataReady = Promise.all(
-  ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/state_sites.geojson", "data/meta.json"]
-    .map((u) => fetch(u).then((r) => r.json()))
-).then(([tri, sf, st, meta]) => {
+  ["data/tri_facilities.geojson", "data/superfund_sites.geojson", "data/state_sites.geojson", "data/chlorinated_sites.geojson",
+    "data/meta.json"].map((u) => fetch(u).then((r) => r.json()))
+).then(([tri, sf, st, chl, meta]) => {
   for (const f of tri.features) {
     const p = f.properties;
     p.air_total = (p.tce_air_lbs_total || 0) + (p.pce_air_lbs_total || 0);
   }
-  data = { tri, sf, st };
-  $("meta").textContent =
-    `${fmt.format(meta.tri_facilities)} facilities (EPA data ${meta.tri_years[0]}–${meta.tri_years[1]}) and ` +
-    `${fmt.format(meta.superfund_sites)} Superfund sites, plus ${fmt.format(meta.state_sites)} state records ` +
-    `from ${Object.keys(meta.state_sites_by_state).length} states. Updated ${meta.built}.`;
+  data = { tri, sf, st, chl };
+  const nLikely = [...st.features.map((f) => confidence("st", f.properties)), ...chl.features.map(() => "likely")]
+    .filter((c) => c === "likely").length;
+  const nConfirmed = tri.features.length + sf.features.length + st.features.length + chl.features.length - nLikely;
+  $("meta").textContent = `${fmt.format(nConfirmed)} places with confirmed TCE or PCE and ${fmt.format(nLikely)} where ` +
+    `it's likely. Updated ${meta.built}.`;
   return data;
 });
 
 map.on("load", async () => {
-  const { tri, sf, st } = await dataReady;
+  const { tri, sf, st, chl } = await dataReady;
 
   // If someone searched before the basemap finished loading, draw their circle now.
   const ring = lastPlace ? circle(lastPlace.lon, lastPlace.lat, Number($("radius").value)) : null;
@@ -401,62 +417,66 @@ map.on("load", async () => {
   map.addLayer({ id: "plumes", type: "fill", source: "plumes", minzoom: 7, paint: { "fill-color": C3, "fill-opacity": 0.18 } });
   map.addLayer({ id: "plumes-line", type: "line", source: "plumes", minzoom: 7, paint: { "line-color": C3, "line-width": 1 } });
 
-  map.addSource("st", { type: "geojson", data: st });
-  map.addLayer({
-    id: "st", type: "circle", source: "st",
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 2.5, 10, 7],
-      "circle-color": C3,
-      "circle-stroke-color": SURFACE,
-      "circle-stroke-width": 1,
-      "circle-opacity": ["case", ["get", "open"], 0.9, 0.45],
-    },
-  });
-  map.addSource("sf", { type: "geojson", data: sf });
-  map.addSource("tri", { type: "geojson", data: tri });
-  map.addLayer({
-    id: "sf", type: "circle", source: "sf",
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 4, 10, 9],
-      "circle-color": C2,
-      "circle-stroke-color": ["case", ["get", "vapor"], "#191919", SURFACE],
-      "circle-stroke-width": ["case", ["get", "vapor"], 2, 1],
-      "circle-opacity": 0.9,
-    },
-  });
-  map.addLayer({
-    id: "tri", type: "circle", source: "tri",
-    paint: {
-      // Area grows with pounds released (square-root scale); 3px floor keeps small emitters visible.
-      "circle-radius": ["interpolate", ["linear"], ["sqrt", ["+", ["get", "air_total"], 1]], 1, 3, 100, 8, 1000, 18],
-      "circle-color": C1,
-      "circle-stroke-color": SURFACE,
-      "circle-stroke-width": 1,
-      "circle-opacity": 0.8,
-    },
-  });
+  for (const [id, fc] of Object.entries({ chl, st, sf, tri })) map.addSource(id, { type: "geojson", data: fc });
+  const size = ["interpolate", ["linear"], ["zoom"], 3, 3, 10, 8];
+  const isLikely = { st: ["==", ["get", "kind"], "dry_cleaner"], chl: true, sf: false, tri: false };
+  const current = {
+    tri: ["==", ["to-string", ["get", "active"]], "true"],
+    sf: ["!=", ["get", "npl_status"], "Deleted from the Final NPL"],
+    st: ["==", ["to-string", ["get", "open"]], "true"],
+    chl: ["==", ["to-string", ["get", "open"]], "true"],
+  };
+  const fade = (layer) => ["case", current[layer], 1, 0.45];
+  for (const layer of ["chl", "st", "sf", "tri"]) {
+    const likely = isLikely[layer];
+    map.addLayer({
+      id: layer, type: "circle", source: layer,
+      paint: {
+        // Facilities: area grows with pounds released to air (square-root scale), with a floor so small ones show.
+        "circle-radius": layer === "tri"
+          ? ["interpolate", ["linear"], ["sqrt", ["+", ["get", "air_total"], 1]], 1, 3, 100, 8, 1000, 18]
+          : size,
+        "circle-color": ["case", likely, SURFACE, CONFIRMED],
+        "circle-opacity": ["case", likely, 0, ["*", 0.9, fade(layer)]],
+        "circle-stroke-color": ["case", likely, LIKELY, SURFACE],
+        "circle-stroke-width": ["case", likely, 2, 1],
+        "circle-stroke-opacity": fade(layer),
+      },
+    });
+  }
+  const POINT_LAYERS = ["tri", "sf", "st", "chl"];
 
-  // One handler for both layers so overlapping dots show the topmost one.
+  function applyFilters() {
+    const show = { confirmed: $("show-confirmed").checked, likely: $("show-likely").checked };
+    const onlyCurrent = $("only-current").checked;
+    for (const layer of POINT_LAYERS) {
+      const conds = [];
+      if (!show.likely) conds.push(["!", isLikely[layer]]);
+      if (!show.confirmed) conds.push(isLikely[layer]);
+      if (onlyCurrent) conds.push(current[layer]);
+      map.setFilter(layer, conds.length ? ["all", ...conds] : null);
+    }
+    for (const id of ["plumes", "plumes-line"]) map.setLayoutProperty(id, "visibility", show.confirmed ? "visible" : "none");
+  }
+  for (const id of ["show-confirmed", "show-likely", "only-current"]) $(id).addEventListener("change", applyFilters);
+  applyFilters();
+
+  // One click handler for every layer so overlapping dots show the topmost one.
   map.on("click", (e) => {
-    const layers = ["tri", "sf", "st"].filter((id) => map.getLayoutProperty(id, "visibility") !== "none");
     const [top] = map.queryRenderedFeatures(
       [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], // a little slack for fingers
-      { layers }
+      { layers: POINT_LAYERS }
     );
-    if (top) return popup.setLngLat(e.lngLat).setDOMContent(POPUP[top.layer.id](top.properties)).addTo(map);
+    if (top) {
+      const box = withLabel(top.layer.id, top.properties, POPUP[top.layer.id](top.properties));
+      return popup.setLngLat(e.lngLat).setDOMContent(box).addTo(map);
+    }
     if (map.getLayoutProperty("plumes", "visibility") === "none") return;
     const [plume] = map.queryRenderedFeatures(e.point, { layers: ["plumes"] });
     if (plume) popup.setLngLat(e.lngLat).setDOMContent(plumePopup(plume.properties)).addTo(map);
   });
-  for (const layer of ["tri", "sf", "st"]) {
+  for (const layer of POINT_LAYERS) {
     map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
     map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
   }
-
-  const vis = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-  $("show-tri").addEventListener("change", (e) => vis("tri", e.target.checked));
-  $("show-sf").addEventListener("change", (e) => vis("sf", e.target.checked));
-  $("show-st").addEventListener("change", (e) => ["st", "plumes", "plumes-line"].forEach((id) => vis(id, e.target.checked)));
-  $("active-only").addEventListener("change", (e) =>
-    map.setFilter("tri", e.target.checked ? ["==", ["get", "active"], true] : null));
 });

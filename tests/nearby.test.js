@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, stateCoverage } = require("../site/nearby.js");
+const { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, inPolygon, areasAt, stateCoverage, confidence, isCurrent } = require("../site/nearby.js");
 
 const pt = (lon, lat, props = {}) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
 
@@ -105,4 +105,22 @@ test("stateCoverage says whether a state's own records are on the map", () => {
   assert.deepEqual(stateCoverage("11001"), { name: "the District of Columbia", covered: false });
   assert.equal(stateCoverage(null), null);
   assert.equal(stateCoverage("99001"), null);
+});
+
+test("confidence: named TCE/PCE is confirmed; dry cleaners and chemical groups are likely", () => {
+  assert.equal(confidence("tri", {}), "confirmed");
+  assert.equal(confidence("sf", {}), "confirmed");
+  assert.equal(confidence("st", { kind: "cleanup" }), "confirmed");
+  assert.equal(confidence("st", { kind: "urgent" }), "confirmed");
+  assert.equal(confidence("st", { kind: "dry_cleaner" }), "likely");
+  assert.equal(confidence("chl", { kind: "chlorinated" }), "likely");
+});
+
+test("isCurrent per layer", () => {
+  assert.equal(isCurrent("tri", { active: true }), true);
+  assert.equal(isCurrent("tri", { active: false }), false);
+  assert.equal(isCurrent("sf", { npl_status: "Deleted from the Final NPL" }), false);
+  assert.equal(isCurrent("sf", { npl_status: "Currently on the Final NPL" }), true);
+  assert.equal(isCurrent("st", { open: "true" }), true); // MapLibre may hand back strings
+  assert.equal(isCurrent("chl", { open: false }), false);
 });

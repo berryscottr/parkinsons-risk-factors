@@ -22,5 +22,10 @@
     "NM": 52,
     "NY": 1392
   },
+  "chlorinated_sites": 4317,
+  "chlorinated_sites_by_state": {
+    "MI": 4082,
+    "VT": 235
+  },
   "nj_plumes": 1388
 }

@@ -21,8 +21,8 @@ Search any US address to see:
 | Public water systems in your county that went over the federal TCE or PCE limit | EPA SDWIS (ECHO SDWA download), violation codes 01 and 02 | Matched by county served, not by address; levels under the limit and private wells aren't included |
 | Facilities reporting TCE/PCE air releases | [EPA Toxics Release Inventory](https://www.epa.gov/toxics-release-inventory-tri-program), 2014 onward | Only facilities above federal reporting thresholds; most dry cleaners don't report |
 | Superfund sites with TCE/PCE as a contaminant of concern | EPA SEMS "Contaminant of Concern Data for Decision Documents by Media" | National Priorities List sites only, one point per site |
-
-| State records that name TCE or PCE (California, Florida, New Jersey, New Mexico, New York, North Carolina) | CA State Water Board GeoTracker; NJ DEP Immediate Environmental Concern cases and Classification Exception Areas (groundwater polygons); NYSDEC Environmental Remediation Sites; NMED Superfund Oversight and Voluntary Remediation; NC DEQ and FL DEP dry-cleaner cleanup programs | Six states so far ([survey](docs/state-data-survey.md)); staff names, owners and contacts are dropped |
+| State records that name TCE or PCE (California, New Jersey, New Mexico, New York) | CA State Water Board GeoTracker; NJ DEP Immediate Environmental Concern cases and Classification Exception Areas (groundwater polygons); NYSDEC Environmental Remediation Sites; NMED Superfund Oversight and Voluntary Remediation | Four states so far ([survey](docs/state-data-survey.md)); staff names, owners and contacts are dropped |
+| Likely sites: dry cleaners with confirmed solvent contamination (NC, FL) and sites listing "chlorinated solvents" (MI, VT) | NC DEQ and FL DEP dry-cleaner programs; Michigan EGLE Part 201; Vermont ANR hazardous sites | The record doesn't name TCE or PCE, so the map shows these as "likely," never "confirmed" |
 
 Next: a monthly refresh workflow, then more states. See [docs/roadmap.md](docs/roadmap.md).
 
