@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "solventmap"
+version = "0.1.0"
+description = "Where TCE and PCE are in the US: a public map built from EPA and state data."
+requires-python = ">=3.12"
+dependencies = ["pandas>=2.2", "openpyxl>=3.1", "requests>=2.32"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[project.scripts]
+solventmap = "solventmap.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["site/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

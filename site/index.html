@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Solvent Map: TCE and PCE in the US</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="viz-root">
+<header>
+  <h1>Where TCE and PCE are in the US</h1>
+  <p class="lede">Trichloroethylene (TCE) and tetrachloroethylene (PCE) are industrial and dry-cleaning solvents.
+  Studies have linked TCE exposure to a higher risk of Parkinson's disease. This map shows places that EPA records
+  tie to these two chemicals. Being near one of them does not mean you were exposed.</p>
+</header>
+
+<section class="controls" aria-label="Map layers">
+  <label class="toggle"><input type="checkbox" id="show-tri" checked>
+    <span class="swatch s1" aria-hidden="true"></span> Facilities reporting air releases (EPA TRI)</label>
+  <label class="toggle"><input type="checkbox" id="show-sf" checked>
+    <span class="swatch s2" aria-hidden="true"></span> Superfund sites with TCE/PCE as a contaminant</label>
+  <label class="toggle"><input type="checkbox" id="active-only">
+    Only facilities still reporting in the latest year</label>
+</section>
+
+<div id="map" role="region" aria-label="Map of TCE and PCE sources"></div>
+<p class="meta" id="meta"></p>
+
+<section class="explain">
+  <h2>What the layers mean</h2>
+  <p><strong>Facilities reporting air releases.</strong> Plants that reported TCE or PCE to EPA's Toxics Release Inventory.
+  Dot size is the pounds released to air (stack plus fugitive) over all loaded years. Only facilities above federal
+  reporting thresholds report, so small shops such as most dry cleaners are not here.</p>
+  <p><strong>Superfund sites.</strong> Sites on the National Priorities List where an EPA cleanup decision names TCE or PCE
+  as a contaminant of concern. A ring marks sites where soil gas, indoor air or buildings were among the affected
+  media, which points to possible vapor intrusion. This is a small share of all contaminated sites; most are on state lists,
+  which come next.</p>
+  <h2>If you live near one</h2>
+  <p>Your water utility's yearly Consumer Confidence Report lists TCE and PCE results. If you are on a private well,
+  or near a groundwater plume, your state environmental or health agency can tell you about testing indoor air and water.</p>
+  <p class="small">Data: EPA Toxics Release Inventory basic data files; EPA SEMS contaminant of concern data for Superfund
+  decision documents. Basemap © OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors.
+  <a href="https://github.com/berryscottr/solvent-map">Source code and method</a>.</p>
+</section>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
