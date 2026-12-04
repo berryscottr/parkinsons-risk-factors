@@ -29,7 +29,7 @@ def _clean_columns(df: pd.DataFrame) -> pd.DataFrame:
 def read_year(path: Path | str) -> pd.DataFrame:
     """Read one TRI year file and keep only TCE/PCE rows, in pounds."""
     df = _clean_columns(pd.read_csv(path, dtype=str, low_memory=False))
-    df["chem"] = [chemicals.identify(n, c) for n, c in zip(df["CHEMICAL"], df["CAS#"])]
+    df["chem"] = [chemicals.identify(n, c) for n, c in zip(df["CHEMICAL"], df["CAS#"], strict=True)]
     df = df[df["chem"].notna()].copy()
     units = df["UNIT OF MEASURE"].str.strip().str.lower()
     if not units.eq("pounds").all():

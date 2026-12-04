@@ -14,4 +14,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - run: pytest
+      - name: Lint
+        run: ruff check .
+      - name: Tests
+        run: pytest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check site JavaScript parses
+        run: node --check site/app.js
