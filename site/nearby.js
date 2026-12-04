@@ -202,6 +202,18 @@ function heatWeight(layer, mark, conf) {
   return HEAT_STATUS[mark.status] * (conf === "confirmed" ? 1 : 0.4) * size;
 }
 
+// LISA result for a census tract (data/lisa.json from scripts/lisa.js): "cluster" when it sits in a significant
+// cluster of high scores, "outlier" when it stands out above quieter neighbors, else null.
+function lisaKind(lisa, geoid) {
+  if (!lisa || !geoid) return null;
+  if (!lisa._index) {
+    lisa._index = new Map();
+    for (const [g] of lisa.cluster || []) lisa._index.set(g, "cluster");
+    for (const [g] of lisa.outlier || []) lisa._index.set(g, "outlier");
+  }
+  return lisa._index.get(geoid) || null;
+}
+
 // Over the years someone lived nearby: "active" if the record shows it active in any of them, else "unknown" if
 // any year isn't covered by the record, else "past" (closed or stopped before they arrived).
 function statusDuring(layer, p, from, to, latest) {
@@ -466,6 +478,6 @@ const STATE_KIND = {
 if (typeof module !== "undefined") {
   module.exports = { milesBetween, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile,
     countyLabel, inPolygon, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent,
-    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, statusDuring, historyText, duringText,
+    recordYears, statusIn, yearsActive, airPounds, markFor, heatWeight, lisaKind, statusDuring, historyText, duringText,
     CONCERN_MILES, LEVELS, airPoints, distanceWeight, sourceSize, concernPoints, concernLevel };
 }

@@ -12,6 +12,8 @@
 - [x] Host on GitHub Pages: https://berryscottr.github.io/parkinsons-risk-factors/ (was /solvent-map/ until 2026-12-04)
 - [x] Renamed Parkinson's Risk Factor Map, with Parkinson's leading the page and TCE/PCE explained inside (2026-12-04)
 - [x] Time: year slider back to 1970; dots sized by what each record shows over time (factory pounds so far, years a case has been open), closed places shrink; optional years lived at an address in search (2026-12-04)
+- [x] Map look: dots blend into a weighted glow when zoomed out; page, basemap and glow follow system light/dark (2026-12-04)
+- [x] LISA clusters and outliers (local Moran's I over tract concern scores) as a map toggle and in search cards (2026-12-04)
 - [ ] Monthly GitHub Actions cron: fetch, rebuild, open a PR with the refreshed layers
 
 ## Later in phase 1

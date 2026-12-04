@@ -50,6 +50,9 @@
     <label class="toggle"><input type="checkbox" id="show-likely" checked>
       <span class="swatch likely" aria-hidden="true"></span> <span><strong>Likely</strong>: records point to TCE or PCE here but don't confirm it</span></label>
     <label class="toggle"><input type="checkbox" id="only-current"> Hide places closed by then</label>
+    <label class="toggle"><input type="checkbox" id="show-lisa">
+      <span class="swatch lisa" aria-hidden="true"></span> <span><strong>Clusters</strong>: neighborhoods where higher scores
+      group together today (a LISA test)</span></label>
   </div>
   <div class="timeline">
     <label for="year">Show the map as of <output id="year-out" for="year">now</output></label>
@@ -130,6 +133,14 @@
     county water alone can't make it high), and <em>critical</em> needs a direct pathway, such as contaminated groundwater mapped
     under the spot or an active confirmed source within about a quarter mile.</p>
     <p id="concern-dist">How Americans' homes fall across the levels today: loading…</p>
+    <p><strong>Clusters (LISA).</strong> One busy census tract next to quiet ones is a different story from a whole area that
+    scores high. To tell them apart we run a standard spatial statistic, <em>Local Indicators of Spatial Association</em>
+    (LISA; Anselin, 1995), on every tract's score: each tract is compared with its 8 nearest neighbors, and 999 random
+    shuffles show whether the pattern is more than chance (p ≤ 0.01, with a 5% false discovery rate across all tracts). A
+    <strong>cluster</strong> is a tract that scores above average among neighbors that do too; a tract that <strong>stands
+    out</strong> scores high among quieter neighbors, which usually means one or two places nearby. Being in a cluster
+    doesn't raise the concern level; it describes the area around it. Clusters follow the records, so they form where states
+    publish more. <span id="lisa-share"></span></p>
     <p><strong>What it isn't:</strong> it isn't your chance of getting Parkinson's, and it can't be. Records don't show what reached
     your home or your body, and Parkinson's depends on age, genes and much more. It also only knows what's on the record: a low
     level in a state with thin records means less than a low level in a state with full ones.</p>

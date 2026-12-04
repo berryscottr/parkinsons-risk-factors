@@ -7,6 +7,7 @@ Public repo (github.com/berryscottr/parkinsons-risk-factors, renamed from solven
 - `tests/`: pytest with small synthetic fixtures. Never commit real downloads.
 - `site/`: static map (MapLibre vendored in `site/vendor`, OpenFreeMap basemap). `site/data/` holds the built GeoJSON layers, which are committed so the site can be served statically.
 - `scripts/calibrate.js`: scores every census tract with `concernPoints()` from `site/nearby.js` and writes `site/data/concern.json` (run by `solventmap build`; needs Node).
+- `scripts/lisa.js`: LISA (local Moran's I) clusters and outliers over the tract scores, run by calibrate.js into `site/data/lisa.json`.
 - `docs/roadmap.md`: phases and next steps.
 
 ## Rules

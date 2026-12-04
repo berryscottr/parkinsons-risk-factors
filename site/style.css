@@ -129,6 +129,7 @@ footer { margin-top: 28px; }
 /* Confirmed = filled orange dot; likely = orange ring. Shape alone carries the difference. */
 .swatch.confirmed, .dot.confirmed { background: var(--series-2); }
 .swatch.likely, .dot.likely { background: transparent; border: 2px solid var(--series-2); }
+.swatch.lisa { background: var(--text-secondary); opacity: 0.45; }
 .legend-note { margin: 4px 2px 0; font-size: 0.85rem; color: var(--text-secondary); }
 .tag { margin: 0 0 4px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); }
 

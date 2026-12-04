@@ -4,9 +4,11 @@
 // Output: site/data/concern.json with
 //   breaks: the points total at each 0.1% of the US population, lowest first (1001 values)
 //   shares: the share of Americans at each concern level today
+// and site/data/lisa.json: the tracts in LISA hot spots (see scripts/lisa.js)
 const fs = require("node:fs");
 const path = require("node:path");
 const nb = require("../site/nearby.js");
+const lisa = require("./lisa.js");
 
 function load(dir) {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8"));
@@ -76,22 +78,44 @@ function calibrate(dir) {
       plumes: inNJ ? nb.areasAt(plumes, lat, lon) : [],
       latest,
     });
-    return { pop: pop || 0, total: result.total, result };
+    return { geoid, lat, lon, pop: pop || 0, total: result.total, result };
   });
   const { breaks, totalPop } = popBreaks(scored);
   const shares = Object.fromEntries(nb.LEVELS.map((l) => [l, 0]));
   for (const s of scored) shares[nb.concernLevel(s.result, breaks).level] += s.pop / totalPop;
   for (const l of nb.LEVELS) shares[l] = Math.round(shares[l] * 1000) / 10;
-  return { year: latest, tracts: scored.length, population: totalPop, shares, breaks };
+  return { year: latest, tracts: scored.length, population: totalPop, shares, breaks, scored };
+}
+
+// LISA: tracts in a significant cluster of high scores, and tracts that stand out above quiet neighbors.
+// Scores are log-scaled first so a few extreme tracts don't set the scale for everyone.
+function lisaHotSpots(scored) {
+  const neighbors = lisa.knn(scored.map((s) => [s.lat, s.lon]));
+  const res = lisa.hotSpots(scored.map((s) => Math.log1p(s.total)), neighbors);
+  const cluster = [];
+  const outlier = [];
+  let people = 0;
+  res.forEach((r, i) => {
+    if (!r.kind) return;
+    const s = scored[i];
+    const row = [s.geoid, Math.round(s.lat * 1e4) / 1e4, Math.round(s.lon * 1e4) / 1e4];
+    if (r.kind === "cluster") { cluster.push(row); people += s.pop; } else outlier.push(row);
+  });
+  const population = scored.reduce((n, s) => n + s.pop, 0);
+  return { k: lisa.K, perms: lisa.PERMS, alpha: lisa.ALPHA, tracts: scored.length,
+    cluster_share: Math.round((1000 * people) / population) / 10, cluster, outlier };
 }
 
 if (require.main === module) {
   const dir = process.argv[2] || "site/data";
-  const out = calibrate(dir);
+  const { scored, ...out } = calibrate(dir);
   fs.writeFileSync(path.join(dir, "concern.json"), JSON.stringify(out));
+  const spots = lisaHotSpots(scored);
+  fs.writeFileSync(path.join(dir, "lisa.json"), JSON.stringify({ year: out.year, ...spots }));
   console.log(JSON.stringify({ tracts: out.tracts, population: out.population, shares: out.shares,
     p50: out.breaks[500], p80: out.breaks[800], p92: out.breaks[920], p97: out.breaks[970], p995: out.breaks[995],
-    max: out.breaks[1000] }));
+    max: out.breaks[1000], lisa: { clusters: spots.cluster.length, cluster_share: spots.cluster_share,
+      outliers: spots.outlier.length } }));
 }
 
-module.exports = { popBreaks, nearbyFrom, gridIndex, calibrate };
+module.exports = { popBreaks, nearbyFrom, gridIndex, calibrate, lisaHotSpots };

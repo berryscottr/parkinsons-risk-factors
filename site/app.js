@@ -1,5 +1,5 @@
 "use strict";
-/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, statusDuring, historyText, duringText,
+/* global maplibregl, findNearby, describeDistance, pickUSPlace, cellsAround, nearestTract, describePercentile, countyLabel, areasAt, STATE_NAMES, aState, STATE_KIND, stateCoverage, confidence, isCurrent, statusIn, markFor, heatWeight, lisaKind, statusDuring, historyText, duringText,
   CONCERN_MILES, LEVELS, concernPoints, concernLevel */
 
 const css = getComputedStyle(document.body);
@@ -26,6 +26,9 @@ const heatColor = () => ["interpolate", ["linear"], ["heatmap-density"], 0, "rgb
   ...(SCHEME.matches
     ? [0.08, "rgba(110,44,11,0.55)", 0.25, "rgba(179,77,23,0.75)", 0.5, "rgba(243,149,79,0.85)", 0.75, "rgba(251,196,155,0.9)", 1, "rgba(253,227,207,0.95)"]
     : [0.08, "rgba(253,227,207,0.55)", 0.25, "rgba(251,196,155,0.75)", 0.5, "rgba(243,149,79,0.85)", 0.75, "rgba(209,96,36,0.9)", 1, "rgba(110,44,11,0.95)"])];
+// Cluster wash: flat gray wherever cluster tracts are, nothing elsewhere.
+const lisaColor = () => ["step", ["heatmap-density"], "rgba(0,0,0,0)", 0.06,
+  SCHEME.matches ? "rgba(239,239,239,0.13)" : "rgba(25,25,25,0.16)"];
 // Zoomed out, dots blend into a glow (a weighted heatmap); zoomed in, they separate into individual places.
 const BLEND_FROM = 6.5; // dots start to appear
 const BLEND_TO = 8.5; // the glow is gone
@@ -204,6 +207,18 @@ async function loadCell(key) {
   return cellCache.get(key);
 }
 let waterPromise = null;
+// LISA clusters (data/lisa.json), fetched the first time a search, the map toggle or the explainer needs them.
+let lisaPromise = null;
+$("concern-how").addEventListener("toggle", (e) => { if (e.target.open) loadLisa().catch(() => {}); });
+function loadLisa() {
+  lisaPromise = lisaPromise || fetch("data/lisa.json").then((r) => r.json()).then((lisa) => {
+    $("lisa-share").textContent = `Today about ${lisa.cluster_share}% of Americans live in a cluster tract, and ` +
+      `${lisa.outlier.length} tracts stand out from their neighbors.`;
+    return lisa;
+  });
+  return lisaPromise;
+}
+
 function loadWater() {
   waterPromise = waterPromise || fetch("data/water_by_county.json").then((r) => r.json());
   return waterPromise;
@@ -317,7 +332,14 @@ function concernReasons(r, span) {
   return out;
 }
 
-function concernCard(r, span) {
+const LISA_TEXT = {
+  cluster: "Part of a cluster: this census tract and its nearest neighbors all score above average today, more than " +
+    "chance would explain (a LISA test). That points to a pattern across the area, not just one site.",
+  outlier: "Stands out: this census tract scores well above its neighbors today (a LISA test), which usually means one " +
+    "or two places close by rather than the whole area.",
+};
+
+function concernCard(r, span, lisa) {
   const c = el("div", null, "card area-card concern-card");
   const { score, level } = concernLevel(r, concernTable.breaks);
   const h = el("h3");
@@ -332,6 +354,7 @@ function concernCard(r, span) {
     : `Score ${shown} of 100: more on the record than where ${shown}% of Americans live today.`, "score"));
   c.append(el("p", LEVEL_TEXT[level]));
   const reasons = concernReasons(r, span);
+  if (lisa) reasons.push(LISA_TEXT[lisa]);
   if (reasons.length) {
     const ul = el("ul", null, "reasons");
     reasons.forEach((x) => ul.append(el("li", x)));
@@ -352,10 +375,11 @@ function concernCard(r, span) {
 
 async function fillArea(slot, place) {
   try {
-    const [rows, waterByCounty, plumes] = await Promise.all([
+    const [rows, waterByCounty, plumes, lisa] = await Promise.all([
       Promise.all(cellsAround(place.lat, place.lon, 25).map(loadCell)).then((r) => r.flat()),
       loadWater(),
       plumesAt(place).catch(() => []),
+      loadLisa().catch(() => null),
     ]);
     if (lastPlace !== place) return; // a newer search replaced this one
     const tract = nearestTract(rows, place.lat, place.lon);
@@ -364,7 +388,7 @@ async function fillArea(slot, place) {
     if (concernTable) {
       const r = concernPoints({ nearby: findNearby(data, place.lat, place.lon, CONCERN_MILES), tract, water: entry, plumes,
         span: place.span, latest: LATEST });
-      cards.push(concernCard(r, place.span));
+      cards.push(concernCard(r, place.span, lisaKind(lisa, tract && tract.geoid)));
     }
     slot.replaceChildren(...cards, ...(plumes.length ? [plumeCard(plumes)] : []), airCard(tract),
       waterCard(entry, tract && tract.county, place.span));
@@ -605,6 +629,21 @@ map.on("load", async () => {
     },
   });
 
+  // LISA clusters: one flat gray wash over the area the cluster tracts cover (a heatmap cut at one density, so
+  // overlapping tracts merge into a single shape), off until asked for.
+  map.addSource("lisa", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({
+    id: "lisa", type: "heatmap", source: "lisa", layout: { visibility: "none" },
+    paint: {
+      "heatmap-weight": 1,
+      "heatmap-intensity": 1,
+      // About a mile around each tract's center, so neighboring city tracts join up.
+      "heatmap-radius": ["interpolate", ["exponential", 2], ["zoom"], 3, 4, 7, 6, 10, 24, 13, 190],
+      "heatmap-color": lisaColor(),
+      "heatmap-opacity": 1,
+    },
+  });
+
   // New Jersey groundwater plumes: drawn faintly under the points, fetched once the map is up.
   map.addSource("plumes", { type: "geojson", data: "data/nj_plumes.geojson" });
   map.addLayer({ id: "plumes", type: "fill", source: "plumes", minzoom: 7, paint: { "fill-color": C3, "fill-opacity": 0.18 } });
@@ -635,7 +674,7 @@ map.on("load", async () => {
   const POINT_LAYERS = ["tri", "sf", "st", "chl"];
 
   // If the device switches between light and dark while the page is open, swap the basemap and keep our layers.
-  const OWN = ["radius", "heat", "plumes", "chl", "st", "sf", "tri"];
+  const OWN = ["radius", "heat", "lisa", "plumes", "chl", "st", "sf", "tri"];
   function matchScheme() {
     if (basemap() === shownBasemap) return;
     shownBasemap = basemap();
@@ -644,6 +683,7 @@ map.on("load", async () => {
       "radius-fill": { "fill-color": ink() },
       "radius-line": { "line-color": ink() },
       heat: { "heatmap-color": heatColor() },
+      lisa: { "heatmap-color": lisaColor() },
     };
     for (const layer of POINT_LAYERS) {
       paint[layer] = {
@@ -683,6 +723,18 @@ map.on("load", async () => {
     for (const id of ["plumes", "plumes-line"]) map.setLayoutProperty(id, "visibility", show.confirmed ? "visible" : "none");
   }
   for (const id of ["show-confirmed", "show-likely", "only-current"]) $(id).addEventListener("change", applyFilters);
+  let lisaDrawn = false;
+  $("show-lisa").addEventListener("change", async (e) => {
+    if (e.target.checked) {
+      const lisa = await loadLisa();
+      if (!lisaDrawn) {
+        map.getSource("lisa").setData({ type: "FeatureCollection", features: lisa.cluster.map(([g, lat, lon]) =>
+          ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: { g } })) });
+        lisaDrawn = true;
+      }
+    }
+    map.setLayoutProperty("lisa", "visibility", e.target.checked ? "visible" : "none");
+  });
   applyFilters();
   mapReady = true;
   restyle();

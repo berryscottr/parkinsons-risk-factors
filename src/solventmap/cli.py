@@ -108,7 +108,9 @@ def build(data: Path, out: Path) -> dict:
     # The national concern ranking scores every tract with the page's own JavaScript, so it runs under Node.
     script = Path(__file__).resolve().parents[2] / "scripts" / "calibrate.js"
     done = subprocess.run(["node", str(script), str(out)], capture_output=True, text=True, check=True)
-    meta["concern"] = json.loads(done.stdout)["shares"]
+    summary = json.loads(done.stdout)
+    meta["concern"] = summary["shares"]
+    meta["lisa"] = summary["lisa"]  # tracts in LISA clusters and outliers (scripts/lisa.js)
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 
